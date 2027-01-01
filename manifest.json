@@ -3,9 +3,9 @@
   "loading_order": 50,
   "requires": [],
   "optional": [],
-  "js": "launcher-0123.js",
+  "js": "launcher-0124.js",
   "css": "style.css",
   "author": "Idol Phone contributors",
-  "version": "0.12.3",
+  "version": "0.12.4",
   "auto_update": false
 }

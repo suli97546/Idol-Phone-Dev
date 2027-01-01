@@ -15,14 +15,14 @@
     if(el)el.textContent=s;
   };
   function trouble(error){
-    console.error('[Idol Phone 0.12.3]',error);
+    console.error('[Idol Phone 0.12.4]',error);
     const msg='小手机启动失败 · '+String(error?.message||error).slice(0,190);
     setStatus(msg,true);
     if(window.toastr?.error) window.toastr.error('请查看扩展设置中的「爱豆小手机 · 内测」');
   }
   function paint(){
     const version=byId('idol-runtime-version');
-    if(version)version.textContent=api?'v'+api.runtimeVersion:'启动器 v0.12.3';
+    if(version)version.textContent=api?'v'+api.runtimeVersion:'启动器 v0.12.4';
     const sw=byId('idol-enabled'), fl=byId('idol-floating');
     if(sw)sw.checked=prefs.enabled;
     if(fl){fl.checked=prefs.float;fl.disabled=!prefs.enabled;}
@@ -52,7 +52,7 @@
     if(api)return api;
     if(!pending){
       setStatus('正在载入小手机…');
-      pending=import('./index.js?v=0.12.3').then(()=>{
+      pending=import('./index.js?v=0.12.4').then(()=>{
         const instance=window.KPOP_PHONE_OS;
         // Check the compatible interface, not exact patch equality.
         const required=['configurePhone','openPhone','openForest','closePhone','feedOption'];
@@ -111,7 +111,7 @@
             <label class="checkbox_label" for="idol-floating"><input id="idol-floating" type="checkbox"><span>显示悬浮球</span></label>
             <button type="button" id="idol-open-settings" class="menu_button menu_button_icon"><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i><span>打开小手机</span></button>
             <button type="button" id="idol-forest-direct" class="menu_button menu_button_icon">直接打开秘密森林</button>
-            <small id="idol-runtime-version">启动器 v0.12.3</small> · <small role="status" id="idol-status"></small>
+            <small id="idol-runtime-version">启动器 v0.12.4</small> · <small role="status" id="idol-status"></small>
           </div>
         </div>`;
       host.appendChild(wrap);

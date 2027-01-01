@@ -366,6 +366,7 @@ const chosen=targets;
 
   function getDefaultSettings() {
     return {
+      skyUI:'on',skyLock:'on',skyPet:'rabbit',skySize:'13',skyTint:'blue',
       themePreset: 'skyblue', // Default to user's favorite minimalist sky blue!
       customCSS: '',
       enableConfiscationLock: true,
@@ -2443,6 +2444,109 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
   // =========================================================================
   // MAIN PHONE VIEW RENDERER (HOME 3x3, CALENDAR & SAFE PERIOD, REFRESH, SETTINGS)
   // =========================================================================
+  const skyArt = {
+  "rabbit": "<g transform=\"translate(30 40) scale(0.84)\"><g transform=\"translate(0 0) scale(1)\"><path d=\"M-23 -8C-42 -57 -10 -62 -6 -16Q0 -18 6 -16C10 -62 42 -57 23 -8C48 31 -48 31 -23 -8Z\" fill=\"#fffdf7\" stroke-width=\"1.5\" stroke=\"#a5cbec\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M-16 -20Q-20 -39 -22 -36 M16 -20Q20 -39 22 -36\" fill=\"none\" stroke-width=\"6\" stroke=\"#ffc2d6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"-15\" cy=\"5\" r=\"4\" fill=\"#ffc3d8\" opacity=\"1\"/><circle cx=\"15\" cy=\"5\" r=\"4\" fill=\"#ffc3d8\" opacity=\"1\"/><circle cx=\"-10\" cy=\"-1\" r=\"2.8\" fill=\"#465982\" opacity=\"1\"/><circle cx=\"10\" cy=\"-1\" r=\"2.8\" fill=\"#465982\" opacity=\"1\"/><path d=\"M-4 3Q-3 7 0 3Q3 7 4 3\" fill=\"none\" stroke-width=\"1.7\" stroke=\"#465982\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><g transform=\"translate(21 -11) scale(0.72)\"><path d=\"M-2 3 Q-3 11 -10 14 M2 3 Q4 10 10 14\" fill=\"none\" stroke-width=\"7\" stroke=\"#fff\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M-2 3 Q-3 11 -10 14 M2 3 Q4 10 10 14\" fill=\"none\" stroke-width=\"4\" stroke=\"#ff91bb\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M0 0C-23 -21 -23 19 0 3C23 19 23 -21 0 0Z\" fill=\"#ffaacb\" stroke-width=\"1.7\" stroke=\"#fff\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M-9 0L9 0\" fill=\"none\" stroke-width=\"2\" stroke=\"#ed78a4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"0\" cy=\"1\" r=\"4.8\" fill=\"#fff\" opacity=\"1\"/><circle cx=\"0\" cy=\"1\" r=\"3.8\" fill=\"#ff83ae\" opacity=\"1\"/></g><circle cx=\"-16\" cy=\"17\" r=\"6\" fill=\"#bcdaf1\" opacity=\"1\"/><circle cx=\"16\" cy=\"17\" r=\"6\" fill=\"#bcdaf1\" opacity=\"1\"/><circle cx=\"-16\" cy=\"16\" r=\"5.5\" fill=\"#fff\" opacity=\"1\"/><circle cx=\"16\" cy=\"16\" r=\"5.5\" fill=\"#fff\" opacity=\"1\"/></g></g>",
+  "cat": "<g transform=\"translate(0 0) scale(1)\"><g transform=\"translate(0 0) scale(1)\"><circle cx=\"30\" cy=\"30\" r=\"30\" fill=\"#abdfff\" opacity=\"1\"/><circle cx=\"30\" cy=\"30\" r=\"27\" fill=\"#e3f6ff\" opacity=\"1\"/><path d=\"M10 31L11 11L23 19Q30 17 37 19L49 11L50 31 Q56 49 30 50Q4 49 10 31\" fill=\"#fff\" stroke-width=\"1.3\" stroke=\"#7ba6d0\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"21\" cy=\"32\" r=\"2\" fill=\"#29456d\" opacity=\"1\"/><circle cx=\"39\" cy=\"32\" r=\"2\" fill=\"#29456d\" opacity=\"1\"/><circle cx=\"17\" cy=\"37\" r=\"3\" fill=\"#ffcddc\" opacity=\"1\"/><circle cx=\"43\" cy=\"37\" r=\"3\" fill=\"#ffcddc\" opacity=\"1\"/><path d=\"M26 36Q28 40 30 36Q32 40 34 36\" fill=\"none\" stroke-width=\"1.4\" stroke=\"#364c71\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M31 18L25 13V22L38 13V22Z\" fill=\"#79cbff\" stroke-width=\"1.5\" stroke=\"#66baff\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><g transform=\"translate(50 42) scale(0.6)\"><path d=\"M0 -10 Q1 -1 9 0 Q1 1 0 10 Q-1 1 -9 0 Q-1 -1 0 -10\" fill=\"#fff\" stroke-width=\"0\" stroke=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g></g></g>",
+  "bear": "<g transform=\"translate(0 0) scale(1)\"><circle cx=\"15\" cy=\"16\" r=\"10\" fill=\"#daa07d\" opacity=\"1\"/><circle cx=\"45\" cy=\"16\" r=\"10\" fill=\"#daa07d\" opacity=\"1\"/><circle cx=\"30\" cy=\"32\" r=\"24\" fill=\"#f1c49f\" opacity=\"1\"/><circle cx=\"30\" cy=\"37\" r=\"10\" fill=\"#fff5db\" opacity=\"1\"/><circle cx=\"20\" cy=\"28\" r=\"2.6\" fill=\"#48405c\" opacity=\"1\"/><circle cx=\"40\" cy=\"28\" r=\"2.6\" fill=\"#48405c\" opacity=\"1\"/><circle cx=\"30\" cy=\"35\" r=\"3\" fill=\"#48405c\" opacity=\"1\"/><g transform=\"translate(45 13) scale(0.6)\"><path d=\"M-2 3 Q-3 11 -10 14 M2 3 Q4 10 10 14\" fill=\"none\" stroke-width=\"7\" stroke=\"#fff\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M-2 3 Q-3 11 -10 14 M2 3 Q4 10 10 14\" fill=\"none\" stroke-width=\"4\" stroke=\"#ff91bb\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M0 0C-23 -21 -23 19 0 3C23 19 23 -21 0 0Z\" fill=\"#ffaacb\" stroke-width=\"1.7\" stroke=\"#fff\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M-9 0L9 0\" fill=\"none\" stroke-width=\"2\" stroke=\"#ed78a4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"0\" cy=\"1\" r=\"4.8\" fill=\"#fff\" opacity=\"1\"/><circle cx=\"0\" cy=\"1\" r=\"3.8\" fill=\"#ff83ae\" opacity=\"1\"/></g></g>",
+  "bow": "<g transform=\"translate(30 27) scale(1.65)\"><path d=\"M-2 3 Q-3 11 -10 14 M2 3 Q4 10 10 14\" fill=\"none\" stroke-width=\"7\" stroke=\"#fff\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M-2 3 Q-3 11 -10 14 M2 3 Q4 10 10 14\" fill=\"none\" stroke-width=\"4\" stroke=\"#ff91bb\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M0 0C-23 -21 -23 19 0 3C23 19 23 -21 0 0Z\" fill=\"#ffaacb\" stroke-width=\"1.7\" stroke=\"#fff\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M-9 0L9 0\" fill=\"none\" stroke-width=\"2\" stroke=\"#ed78a4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"0\" cy=\"1\" r=\"4.8\" fill=\"#fff\" opacity=\"1\"/><circle cx=\"0\" cy=\"1\" r=\"3.8\" fill=\"#ff83ae\" opacity=\"1\"/></g>"
+};
+  const skyPaths = [
+  "用",
+  "M12 19 H36 M19 19 V14 Q19 11 24 11 T29 14 V19 M10 20 Q10 17 14 17 H34 Q38 17 38 21 V33 Q38 36 34 36 H14 Q10 36 10 33Z M10 24 Q24 31 38 24 M24 26 V30",
+  "M12 36L24 12L36 36Z M24 28 V39 M16 31H10L20 17 M32 31H38L28 17",
+  "M9 15 Q9 11 14 11 H34 Q39 11 39 16 V30 Q39 34 34 34 H22 L15 39 V34 H14 Q9 34 9 30Z M16 22h.5 M24 22h.5 M32 22h.5",
+  "M13 13 H35 Q38 13 38 17 V33 Q38 37 34 37 H14 Q10 37 10 33 V17Z M18 10V16 M30 10V16 M10 21H38 M19 28L23 32L30 25",
+  "M10 36V12 M10 36H39 M15 29L22 21L27 25L37 14 M30 14H37V21",
+  "M16 34 V15 L34 11 V30 M16 34 a5 4 0 1 1 -10 0 a5 4 0 1 1 10 0 M34 30 a5 4 0 1 1 -10 0 a5 4 0 1 1 10 0 M16 21 L34 17",
+  "M13 11 H33 Q36 11 36 14 V37 H14 Q10 37 10 33 V15 Q10 11 13 11Z M16 11V37 M22 18H30 M22 24H28",
+  "M10 19Q10 16 14 16H18L21 12H28L31 16H35Q38 16 38 20V33Q38 36 35 36H13Q10 36 10 33Z M31 26a7 7 0 1 1 -14 0a7 7 0 1 1 14 0",
+  "M12 17H36Q39 17 39 20V33Q39 37 35 37H13Q9 37 9 33V15L30 10V17 M39 24H31Q26 24 26 27T31 30H39",
+  "M9 15H39V35H9Z M9 16L24 27L39 16",
+  "M9 24a15 15 0 1 0 30 0a15 15 0 1 0 -30 0 M29 24a5 5 0 1 1 -10 0a5 5 0 1 1 10 0 M24 9V14 M24 34V39 M9 24H14 M34 24H39",
+  "M9 24 Q8 11 24 11T39 23Q39 35 23 35L14 39V33Q9 30 9 24Z M17 23H18 M24 23H25 M31 23H32",
+  "M31 17a7 7 0 1 1 -14 0a7 7 0 1 1 14 0 M11 37Q11 28 24 28T37 37Z",
+  "M15 37V17Q15 8 24 8T33 17V26L37 32H11L15 26 M21 37Q24 40 27 37",
+  "M24 10 L28 20 L39 21 L31 28 L33 39 L24 33 L15 39 L17 28 L9 21 L20 20Z"
+];
+
+  // The shell never generates content or writes into a chat.
+  const skyPages=['home','sky_lock','sky_social','sky_media','sky_fans','sky_notes'];
+  const skyFolders={sky_social:'社交',sky_media:'影音与榜单',sky_fans:'粉丝与现场'};
+  const skyTitles={...skyFolders,sky_notes:'通知中心',profile:'个人资料',work:'通告银行',calendar:'日历',settings:'设置',refresh_center:'刷新风向'};
+  const skyIcons={sky_social:3,sky_media:6,sky_fans:10,sky_notes:14,profile:13,work:9,calendar:4,settings:11,refresh_center:5,career:1,secret_forest:2,wechat:12,kakao:3,favs:15,ins:8,melon:6,naver:7};
+  const skyPets={rabbit:'小白兔',cat:'小猫',bear:'小熊',none:'无装饰'};
+  function skyPet(id){
+    return Object.hasOwn(skyArt,id)?'<svg aria-hidden="true" class="sg-pet" viewBox="0 0 60 60">'+skyArt[id]+'</svg>':'';
+  }
+  function skySettings(st){
+    const select=(key,label,values)=>'<label class="sg-line">'+label+'<select class="kp-input" onchange="window.KPOP_PHONE_OS.skySet(\''+key+'\',this.value)">'+Object.entries(values).map(([id,name])=>'<option value="'+id+'" '+(String(st[key])===id?'selected':'')+'>'+name+'</option>').join('')+'</select></label>';
+    return '<div class="kp-post-card sg-options"><b>晴空碎钻 · 棉花糖</b>'+
+      select('skyUI','桌面',{on:'棉花糖',off:'经典'})+select('skyLock','打开时显示锁屏',{on:'开启',off:'关闭'})+
+      select('skyPet','桌面伙伴',skyPets)+select('skySize','桌面字号',{13:'标准',15:'大字',17:'特大'})+
+      select('skyTint','点缀色',{blue:'天蓝',pink:'樱粉',purple:'香芋紫'})+
+      '<label>本机壁纸<input type="file" accept="image/png,image/jpeg,image/webp" onchange="window.KPOP_PHONE_OS.skyUpload(this.files[0])"></label><button class="kp-btn sec" onclick="window.KPOP_PHONE_OS.skyClear()">恢复日夜壁纸</button></div>';
+  }
+  let skyPaper='';
+  try{const s=localStorage.getItem('idol_dev_sky_wall');if(/^data:image\/(?:webp|png|jpeg);base64,[a-zA-Z0-9+/=]+$/.test(s))skyPaper=s}catch{}
+  function skyStyle(dev,st,shown){
+    dev.classList.toggle('sg-shell',shown);
+    dev.classList.toggle('sg-sweet',st.skyUI!=='off');
+    dev.style.setProperty('--sg-size',limit(st.skySize,13,17,13)+'px');
+    dev.style.setProperty('--sg-tint',st.skyTint==='pink'?'#dc6396':st.skyTint==='purple'?'#9276de':'#448ad9');
+    dev.style.setProperty('--sg-paper',skyPaper?'url("'+skyPaper+'")':'var(--sg-scene)');
+  }
+  function skyRender(db,st){
+    const apps=catalog(db), stat=db.statsSummary, pet=skyPet(st.skyPet);
+    const appMap=new Map(apps.map(a=>[a.id,a]));
+    const dock=['wechat','profile','sky_notes','favs'];
+    const grid=['sky_social','career','secret_forest','kakao','calendar','refresh_center','sky_media','sky_fans','work','settings'];
+    // Keep primary apps reachable even when a forum is unavailable in this era.
+    for(const id of ['ins','weibo','melon','theqoo','pann','naver']){
+      if(grid.length<12&&appMap.has(id))grid.splice(grid.length-1,0,id);
+    }
+    const folders={sky_social:[],sky_media:[],sky_fans:[]};
+    for(const {id} of apps){
+      if(['fansite','bubble','weverse','fansign','market','ufo','kwangya','universe'].includes(id))folders.sky_fans.push(id);
+      else if(['melon','charts','youtube','bilibili','vlive','welive','tiktok','douyin','japan'].includes(id))folders.sky_media.push(id);
+      else if(!['career','profile','calendar','refresh_center','work','settings','favs'].includes(id))folders.sky_social.push(id);
+    }
+    const count=id=>Math.max(0,Number(db.unread[id])||0);
+    const pending=apps.filter(a=>count(a.id)>0);
+    const total=ids=>ids.reduce((n,id)=>n+count(id),0);
+    const name=id=>skyTitles[id]||appMap.get(id)?.name||id;
+    const action=id=>id==='secret_forest'?'data-kp-forest="open"':`onclick="window.KPOP_PHONE_OS.openApp('`+id+`')"`;
+    function tile(id,i,short=false){
+      const n=id==='sky_notes'?total(pending.map(a=>a.id)):folders[id]?total(folders[id]):count(id);
+      const glyph=skyPaths[skyIcons[id]];
+      const icon=glyph?'<svg viewBox="0 0 48 48" aria-hidden="true"><path d="'+glyph+'" fill="none" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.8"/></svg>':escCard(name(id).slice(0,2));
+      return '<button type="button" class="sg-tile" aria-label="'+escCard(name(id))+'" '+action(id)+'><span class="sg-ico sg-c'+(i%5)+'">'+icon+(i%4===0?skyPet('bow'):'')+(n?'<b>'+(n>99?'99+':n)+'</b>':'')+'</span>'+(short?'':'<span>'+escCard(name(id))+'</span>')+'</button>';
+    }
+    const time=escCard(String(stat.time).match(/(?:[01]?\d|2[0-3])[:：][0-5]\d/)?.[0]||"—"),date=escCard(String(stat.time).replace(/(?:[01]?\d|2[0-3])[:：][0-5]\d/,'').trim());
+    const row=a=>{
+      const id=a.id;
+      const list=id==='wechat'?db.wechatChats:id==='kakao'?db.kakaoChats:null;
+      const chat=list&&Object.values(list).find(c=>c.unreadCount>0);
+      const msg=chat?.messages?.filter(m=>!m.me).at(-1);
+      const detail=chat?chat.name+' · '+(msg?.text||'新消息'):id==='secret_forest'?'群聊有新消息':id==='work'?db.workList[0]?.title:db.forums[id]?.[0]?.title;
+      return '<button class="sg-glass sg-notice" '+action(id)+'><strong>'+escCard(name(id))+'　·　'+count(id)+' 条未读</strong><span>'+escCard(String(detail||'有新动态，点此查看').slice(0,65))+'</span></button>';
+    };
+    const back='<button class="sg-glass sg-back" '+action('home')+'>返回桌面</button>';
+    if(currentView==='sky_lock')return '<div class="sg-page sg-lock"><div>'+date+'</div><div class="sg-clock">'+time+'</div>'+pet+'<div class="sg-space"></div>'+(pending.length?'<button class="sg-glass sg-notice" '+action('sky_notes')+'><strong>通知中心　·　'+total(pending.map(a=>a.id))+' 条未读</strong><span>'+pending.slice(0,3).map(a=>escCard(a.name)).join(' · ')+'</span></button>':'')+'<button class="sg-unlock" '+action('home')+'>⌃　轻触或上滑解锁</button></div>';
+    if(currentView==='sky_notes')return '<div class="sg-page"><div class="sg-heading">通知中心</div>'+(pending.map(row).join('')||'<div class="sg-glass">暂无未读动态</div>')+back+'</div>';
+    if(folders[currentView])return '<div class="sg-page sg-folder"><div class="sg-glass">'+pet+'<div class="sg-heading">♡　'+name(currentView)+'　♡</div><div class="sg-grid">'+folders[currentView].map((id,i)=>tile(id,i)).join('')+'</div></div>'+back+'</div>';
+    const ap=String(stat.ap).match(/^(\d+)\s*\/\s*(\d+)$/);
+    const lit=ap&&+ap[2]?Math.min(14,Math.round(14*ap[1]/ap[2])):0;
+    const meter=Array.from({length:14},(_,i)=>'<span class="'+(i<lit?'sg-lit':'')+'">'+(i<lit?'♥':'')+'</span>').join('');
+    const risk=parseInt(stat.scandal);
+    return '<div class="sg-page">'+
+      '<button class="sg-glass sg-time" '+action('sky_notes')+'><span>'+time+'</span>'+pet+'<span>'+date+'</span></button>'+
+      '<button class="sg-glass" '+action('profile')+'><span class="sg-line"><strong>'+escCard(stat.stage)+'</strong><strong>AP '+escCard(stat.ap)+'</strong></span><span class="sg-ap" aria-hidden="true">'+meter+'</span></button>'+
+      '<div class="sg-glass sg-grid">'+skyPet('bow')+grid.map((id,i)=>tile(id,i)).join('')+'</div>'+
+      '<div class="sg-glass sg-grid sg-dock">'+dock.map((id,i)=>tile(id,i+2,true)).join('')+'</div>'+
+      '<details class="sg-glass"><summary>体力 '+escCard(stat.stamina)+'　·　绯闻 '+escCard(stat.scandal)+(risk>=60?'　高风险':risk>=25?'　留意风声':'')+'　·　更多</summary><p>现金流 '+escCard(stat.cash)+'　'+escCard(computeCyclePhase(db.cycleTracker).phase)+'</p><button onclick="window.KPOP_PHONE_OS.manualDeduplicate()">去重</button> <button onclick="window.KPOP_PHONE_OS.resyncCurrentFloorNow()">重抓本层</button> <button onclick="window.KPOP_PHONE_OS.rollbackLatestFloorData()">清除最新楼层数据</button></details></div>';
+  }
+
+
   function renderPhoneView() {
     if(!active)return;
     const overlay = HOST_DOC.getElementById('kpop-phone-overlay');
@@ -2457,6 +2561,23 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
     const queueEl = HOST_DOC.getElementById('kp-queue-container');
     if (!bodyEl || !queueEl) return;
 
+    const dev=HOST_DOC.getElementById('kp-device-root');
+    const confiscated=st.enableConfiscationLock && db.phoneLocked && currentView!=='settings';
+    if(st.skyUI==='off' && skyPages.includes(currentView))currentView='home';
+    if(!available(currentView,db.statsSummary.time))currentView='home';
+    const shell=!confiscated&&st.skyUI!=='off'&&skyPages.includes(currentView);
+    if(dev)skyStyle(dev,st,shell);
+    bodyEl.ontouchstart=bodyEl.ontouchend=null;
+    if(shell){
+      bodyEl.innerHTML=skyRender(db,st);
+      if(currentView==='sky_lock'){
+        let y;
+        bodyEl.ontouchstart=e=>{y=e.touches[0]?.clientY};
+        bodyEl.ontouchend=e=>{if(y-e.changedTouches[0]?.clientY>45)HOST_WIN.KPOP_PHONE_OS.openApp('home')};
+      }
+      queueEl.innerHTML=currentView==='sky_lock'?'':renderQueueBarHTML(db);
+      return;
+    }
     // Check Confiscation Lock Screen
     if (st.enableConfiscationLock && db.phoneLocked && currentView !== 'settings') {
       const totalUnread = getTotalUnread(db);
@@ -2904,6 +3025,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
           <button class="kp-btn" style="background:rgba(255,255,255,0.25);padding:3px 9px;" onclick="window.KPOP_PHONE_OS.saveSettingsFromUI()">💾 保存</button>
         </div>
         <div style="padding:12px;display:flex;flex-direction:column;gap:10px;font-size:12px;">
+          ${skySettings(st)}
           <!-- Theme & Custom CSS Card -->
           <div class="kp-post-card" style="margin:0;padding:12px;display:flex;flex-direction:column;gap:8px;">
             <div style="font-weight:900;color:var(--kp-acc);">🎨 界面主题预设 & 自定义 CSS</div>
@@ -3013,6 +3135,9 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
       `;
     }
 
+    if(['bubble','melon','ins'].includes(currentView)&&db.unread[currentView]){
+      db.unread[currentView]=0;saveDB(db);updateFloatingBadge(db);
+    }
     const search=bodyEl.querySelector('#kp-search');
     if(search) search.oninput=()=>{
       const q=search.value.trim().toLowerCase();
@@ -3094,8 +3219,8 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
       if(body)body.scrollTop=0;
     }catch(error){
       currentView='home';
-      console.error('[Idol Phone 0.12.3] secret_forest',error);
-      const msg='秘密森林 0.12.3 · '+String(error?.message||error).slice(0,110);
+      console.error('[Idol Phone 0.12.4] secret_forest',error);
+      const msg='秘密森林 0.12.4 · '+String(error?.message||error).slice(0,110);
       const status=HOST_DOC.getElementById('idol-status');
       if(status)status.textContent=msg;
       showToast(msg);
@@ -3106,6 +3231,10 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
     bindEvents();mountDOM();
     scanAndSyncAll();
     if (targetApp) currentView = targetApp;
+    const prefs=loadSettings();
+    if(currentView==='home'&&prefs.skyUI!=='off'&&prefs.skyLock!=='off')currentView='sky_lock';
+    const pane=HOST_DOC.getElementById('kp-body-container');
+    if(pane)pane.scrollTop=0;
     const overlay = HOST_DOC.getElementById('kpop-phone-overlay');
     if (overlay) {
       adjustViewportSizing();
@@ -3174,11 +3303,11 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
       ov.innerHTML = `
         <div class="kp-device" id="kp-device-root">
           <div class="kp-statusbar">
-            <span id="kp-live-clock">${storyClock(loadDB())}</span>
+            <span id="kp-live-clock">${escCard(storyClock(loadDB()))}</span>
             <div class="kp-top-actions">
-              <button class="kp-mini-btn" onclick="window.KPOP_PHONE_OS.openApp('home')">🏠 桌面</button>
-              <button class="kp-mini-btn" onclick="window.KPOP_PHONE_OS.cycleThemePreset()">🎨 主题</button>
-              <button class="kp-mini-btn" onclick="window.KPOP_PHONE_OS.openApp('settings')">⚙️ 设置</button>
+              <button class="kp-mini-btn" onclick="window.KPOP_PHONE_OS.openApp('home')">桌面</button>
+              <button class="kp-mini-btn" onclick="window.KPOP_PHONE_OS.cycleThemePreset()">日夜</button>
+              <button class="kp-mini-btn" onclick="window.KPOP_PHONE_OS.openApp('settings')">设置</button>
               <button class="kp-mini-btn" style="background:rgba(244,63,94,0.65);" onclick="window.KPOP_PHONE_OS.closePhone()">✖</button>
             </div>
           </div>
@@ -3200,7 +3329,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
   }
 
   window.KPOP_PHONE_OS = HOST_WIN.KPOP_PHONE_OS = {
-    _initialized: true, runtimeVersion:"0.12.3",configurePhone, openForest,
+    _initialized: true, runtimeVersion:"0.12.4",configurePhone, openForest,
     mountDOM,
     openPhone,
     closePhone,
@@ -3211,6 +3340,13 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
     openInjectionPreviewModal,
     executeEditedInjection,
     openApp(appId) {
+      if(skyPages.includes(appId)){
+        currentView=appId;openedPostIndex=null;
+        renderPhoneView();
+        const pane=HOST_DOC.getElementById('kp-body-container');
+        if(pane)pane.scrollTop=0;
+        return;
+      }
       if(appId==='secret_forest')return openForest();
       currentView = appId || 'home';
       openedPostIndex = null;
@@ -3223,7 +3359,38 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
       const bodyEl = HOST_DOC.getElementById('kp-body-container');
       if (bodyEl) bodyEl.scrollTop = 0;
     },
+
+    skySet(key,value){
+      if(!['skyUI','skyLock','skyPet','skyTint','skySize'].includes(key))return;
+      const st=loadSettings();st[key]=value;
+      saveSettings(st);if(currentView==="settings"){const dev=HOST_DOC.getElementById("kp-device-root");if(dev)skyStyle(dev,st,false)}else renderPhoneView();
+    },
+    skyClear(){
+      try{localStorage.removeItem('idol_dev_sky_wall');skyPaper='';renderPhoneView();showToast('已恢复日夜壁纸')}catch{showToast('本机存储不可用')}
+    },
+    async skyUpload(file){
+      if(!file)return;
+      if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>8388608)return showToast('请使用 8 MB 以内的 PNG、JPG 或 WebP');
+      let img;
+      try{
+        img=await createImageBitmap(file);
+        const c=HOST_DOC.createElement('canvas'),ratio=Math.min(1,1400/Math.max(img.width,img.height));
+        c.width=Math.max(1,Math.round(img.width*ratio));c.height=Math.max(1,Math.round(img.height*ratio));
+        c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+        const url=c.toDataURL('image/jpeg',.8);
+        if(url.length>850000||!url.startsWith('data:image/jpeg;'))throw Error();
+        localStorage.setItem('idol_dev_sky_wall',url);
+        skyPaper=url;renderPhoneView();showToast('壁纸已保存在本机');
+      }catch{showToast('壁纸未保存，请尝试更小的图片或检查本机空间')}finally{img?.close()}
+    },
+
     cycleThemePreset() {
+      const pref=loadSettings();
+      if(pref.skyUI!=='off'){
+        if(pref.themePreset==='dark')pref.themePreset=['skyblue','iceglass','sakura'].includes(pref.skyDay)?pref.skyDay:'skyblue';
+        else{pref.skyDay=pref.themePreset;pref.themePreset='dark'}
+        saveSettings(pref);renderPhoneView();return;
+      }
       const st = loadSettings();
       const keys = Object.keys(THEME_PRESETS);
       const nextIdx = (keys.indexOf(st.themePreset) + 1) % keys.length;
