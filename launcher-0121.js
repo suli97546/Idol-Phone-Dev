@@ -1,6 +1,9 @@
 // The switch stays available even if the optional phone runtime fails to load.
 (function () {
   'use strict';
+  // The host may still request a previous manifest's entry point after an update.
+  if(window.__idolPhoneDevLauncher)return;
+  window.__idolPhoneDevLauncher=true;
   const byId=id=>document.getElementById(id);
   const key='idol_phone_controls_v1';
   let prefs={enabled:true,float:false};
@@ -12,12 +15,14 @@
     if(el)el.textContent=s;
   };
   function trouble(error){
-    console.error('[Idol Phone 0.12.1]',error);
+    console.error('[Idol Phone 0.12.2]',error);
     const msg='小手机启动失败 · '+String(error?.message||error).slice(0,190);
     setStatus(msg,true);
     if(window.toastr?.error) window.toastr.error('请查看扩展设置中的「爱豆小手机 · 内测」');
   }
   function paint(){
+    const version=byId('idol-runtime-version');
+    if(version)version.textContent=api?'v'+api.runtimeVersion:'启动器 v0.12.2';
     const sw=byId('idol-enabled'), fl=byId('idol-floating');
     if(sw)sw.checked=prefs.enabled;
     if(fl){fl.checked=prefs.float;fl.disabled=!prefs.enabled;}
@@ -47,11 +52,17 @@
     if(api)return api;
     if(!pending){
       setStatus('正在载入小手机…');
-      pending=import('./index.js?v=0.12.1').then(()=>{
+      pending=import('./index.js?v=0.12.2').then(()=>{
         const instance=window.KPOP_PHONE_OS;
-        if(instance?.runtimeVersion!=='0.12.1'||!instance?.configurePhone)throw Error('主程序版本不匹配，请确认 index.js 已更新后刷新酒馆');
+        // Check the compatible interface, not exact patch equality.
+        const required=['configurePhone','openPhone','openForest','closePhone','feedOption'];
+        if(!/^0\.12\.\d+$/.test(instance?.runtimeVersion||'') ||
+            required.some(key=>typeof instance[key]!=='function')){
+          throw Error('检测到不兼容的主程序 '+(instance?.runtimeVersion||'未知版本')+'，请仅启用内测版并刷新页面');
+        }
         instance.configurePhone(prefs.enabled,prefs.float);
         api=instance;
+        paint();
         setStatus(prefs.enabled?'已启用 · 独立正则不受开关影响':'已关闭');
         return api;
       }).finally(()=>{pending=null});
@@ -100,7 +111,7 @@
             <label class="checkbox_label" for="idol-floating"><input id="idol-floating" type="checkbox"><span>显示悬浮球</span></label>
             <button type="button" id="idol-open-settings" class="menu_button menu_button_icon"><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i><span>打开小手机</span></button>
             <button type="button" id="idol-forest-direct" class="menu_button menu_button_icon">直接打开秘密森林</button>
-            <small>v0.12.1 · </small><small role="status" id="idol-status"></small>
+            <small id="idol-runtime-version">启动器 v0.12.2</small> · <small role="status" id="idol-status"></small>
           </div>
         </div>`;
       host.appendChild(wrap);

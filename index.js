@@ -3029,8 +3029,8 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
       if(body)body.scrollTop=0;
     }catch(error){
       currentView='home';
-      console.error('[Idol Phone 0.12.1] secret_forest',error);
-      const msg='秘密森林 0.12.1 · '+String(error?.message||error).slice(0,110);
+      console.error('[Idol Phone 0.12.2] secret_forest',error);
+      const msg='秘密森林 0.12.2 · '+String(error?.message||error).slice(0,110);
       const status=HOST_DOC.getElementById('idol-status');
       if(status)status.textContent=msg;
       showToast(msg);
@@ -3135,7 +3135,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
   }
 
   window.KPOP_PHONE_OS = HOST_WIN.KPOP_PHONE_OS = {
-    _initialized: true, runtimeVersion:"0.12.1",configurePhone, openForest,
+    _initialized: true, runtimeVersion:"0.12.2",configurePhone, openForest,
     mountDOM,
     openPhone,
     closePhone,
