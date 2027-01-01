@@ -1757,7 +1757,7 @@ ${customRerollPrompt ? `- 🎯【玩家指定的重Roll/定向生成提示词（
 ${guide(db,targetApps)}
 ⚠️ 格式要求：
 1. 只输出 <kpop_ui>...</kpop_ui> 数据块本身，不要写多余的前言后语，严禁输出HTML标签。
-2. 韩国平台（secret_forest / kakao / theqoo / pann / bubble / melon）的所有发言、标题、正文、评论必须100%采用“韩语原文 (简体中文口语翻译)”双语格式！
+2. 韩国平台使用韩语原文附简体中文口语翻译，Reddit 使用英文原文附简体中文翻译，日网使用日语原文附简体中文翻译。
 3. 中国平台（wechat / weibo / xhs / tieba）使用地道自然的简体中文网感格式！韩国人用 [APP: kakao]，中国人用 [APP: wechat]。
 4. 仅当选中了 [APP: secret_forest]，必须输出至少12条对应时代现实韩国男爱豆（团名+本名）的私密群聊 MSG:。
 5. 如果是论坛（theqoo / pann / weibo / xhs / fansite / dispatch），生成 3~5 个不同切入点的 POST: + BODY: + 至少6条不同画风的 REPLY:。
@@ -1768,6 +1768,14 @@ ${guide(db,targetApps)}
 
     let sysPrompt = st.enableJailbreak ? (st.jailbreakSys || DEFAULT_JAILBREAK_SYS) : 'You are a K-POP simulator phone content generator.';
     let postPrompt = st.enableJailbreak ? (st.jailbreakPost || DEFAULT_JAILBREAK_POST) : '';
+    postPrompt += `
+【独立刷新翻译检查】所有平台都适用，包括 Reddit、X、YouTube、Instagram、Instiz。按平台保留原语言，每个外语 POST 标题、每段 BODY、每条 REPLY、COMMENT、DANMAKU 和 MSG 都在同一字段内紧跟【中译】及完整自然的简体中文。逐条翻译，保留语气，不要概括。中文原文无需重复。账号、社区名、标签、数字、时间保持原样。配图和视频描述单独用中文写，不能代替正文翻译。
+每条数据占一行，原文和译文之间不要换行或加竖线。长正文按段重复 BODY。不要额外输出翻译帖。下列仅示范字段格式，不照抄内容或更换目标平台：
+POST: NEW | Who took this photo?【中译】这张照片是谁拍的？ | 148 | 6
+BODY: I saw the same clip yesterday.【中译】我昨天也刷到了这段视频。
+REPLY: @sky: Any source?【中译】有出处吗？
+MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
+输出前逐项补齐漏译，篇幅不足优先缩短原文并保留对应中文和闭合标签。`;
     let responseText = '';
 
     if(st.apiMode==='custom' && !(st.customUrl && st.customKey)) throw Error('请填写直连地址和临时密钥');
@@ -2139,19 +2147,33 @@ ${guide(db,targetApps)}
     return '<div class="kp-account"><b>'+name+' · '+title+'</b>'+fans+(!a?.opened?' · 仅浏览':'')+topic+'</div>';
   }
 
+  function bilingual(value){
+    const text=String(value??'');
+    if(!text.includes('【中译】'))return text;
+    return text.split(/<br\s*\/?>/i).map(row=>{
+      const pos=row.indexOf('【中译】');
+      if(pos<0)return row;
+      const original=row.slice(0,pos).trim(),cn=row.slice(pos+4).trim();
+      if(!original||!cn||original===cn)return original||cn;
+      return original+'<span class="kp-zh" lang="zh-Hans">'+cn+'</span>';
+    }).join('<br>');
+  }
   function pictureText(value,app=''){
     const text=String(value||'').replace(/[\[【](图片|照片|配图|视频画面)[\]】]\s*([^<\n\[【]+)/g,'[$1: $2]');
-    const frame=(type,caption)=>'<span class="kp-photo"><span class="kp-photo-label">'+type+'</span><span class="kp-photo-text">'+plain(caption.trim())+'</span></span>';
+    const frame=(type,caption)=>'<span class="kp-photo"><span class="kp-photo-label">'+type+'</span><span class="kp-photo-text">'+bilingual(plain(caption.trim()))+'</span></span>';
     const video=['bilibili','youtube','douyin','tiktok','vlive','welive'].includes(app);
     const tag=/[\[【]\s*(?:📸\s*)?(私密照片\/自拍|配图|照片|图片|图|自拍|视频封面|视频画面|视频|封面|photo|image|video)\s*(\d*)\s*[:：]\s*([^\]】]+)[\]】]/gi;
-    let found=false;
-    const result=text.replace(tag,(_,kind,n,desc)=>{
-      found=true;return frame((/视频|video|封面/i.test(kind)?'视频画面':'配图')+(n?' '+n:''),desc);
-    });
-    if(found)return result;
+    let result='',cursor=0;
+    for(const m of text.matchAll(tag)){
+      const [,kind,n,desc]=m;
+      result+=bilingual(text.slice(cursor,m.index));
+      result+=frame((/视频|video|封面/i.test(kind)?'视频画面':'配图')+(n?' '+n:''),desc);
+      cursor=m.index+m[0].length;
+    }
+    if(cursor)return result+bilingual(text.slice(cursor));
     if(video&&text.trim())return frame('视频画面',text.replace(/<br\s*\/?>/gi,'\n'));
     if(['ins','xhs','fansite'].includes(app)&&text.trim())return frame('图文动态',text.replace(/<br\s*\/?>/gi,'\n'));
-    return text;
+    return bilingual(text);
   }
 
   function mayReply(appId,db){
@@ -2179,7 +2201,7 @@ ${guide(db,targetApps)}
         </div>
         <div class="kp-detail-title">
           ${p.hot ? `<span class="kp-badge hot">${p.badge || 'HOT'}</span>` : (p.badge ? `<span class="kp-badge">${p.badge}</span>` : '')}
-          ${p.title || '热门讨论'}
+          ${bilingual(p.title || '热门讨论')}
         </div>
         <div class="kp-detail-meta">
           <span>${p.views || ''}</span>
@@ -2193,7 +2215,7 @@ ${guide(db,targetApps)}
 `:'<div class="kp-account">仅浏览 · 账号开通后可回帖</div>'}
         <div style="font-size:12px;font-weight:900;color:var(--kp-acc);margin-bottom:8px;">🔥 热门评论区 (${repList.length})</div>
         <div class="kp-rep-box">
-          ${repList.length === 0 ? '<div style="font-size:11.5px;color:var(--kp-txt2);padding:10px;">暂无评论</div>' : repList.map((r, rIdx) => `<div class="kp-rep-row"><b style="color:var(--kp-acc);">#${rIdx + 1}</b> 👤 ${r}</div>`).join('')}
+          ${repList.length === 0 ? '<div style="font-size:11.5px;color:var(--kp-txt2);padding:10px;">暂无评论</div>' : repList.map((r, rIdx) => `<div class="kp-rep-row"><b style="color:var(--kp-acc);">#${rIdx + 1}</b> 👤 ${bilingual(r)}</div>`).join('')}
         </div>
       </div>`;
     }
@@ -2206,7 +2228,7 @@ ${guide(db,targetApps)}
           <div class="kp-post-head">
             <div class="kp-post-title">
               ${p.hot ? `<span class="kp-badge hot">${p.badge || 'HOT'}</span>` : (p.badge ? `<span class="kp-badge">${p.badge}</span>` : '')}
-              ${p.title || '热门讨论'}
+              ${bilingual(p.title || '热门讨论')}
             </div>
             <div style="font-size:10.5px;color:var(--kp-txt2);text-align:right;white-space:nowrap;">
               ${p.views ? `<span>${p.views}</span><br>` : ''}
@@ -3007,8 +3029,8 @@ ${guide(db,targetApps)}
       if(body)body.scrollTop=0;
     }catch(error){
       currentView='home';
-      console.error('[Idol Phone 0.12.0] secret_forest',error);
-      const msg='秘密森林 0.12.0 · '+String(error?.message||error).slice(0,110);
+      console.error('[Idol Phone 0.12.1] secret_forest',error);
+      const msg='秘密森林 0.12.1 · '+String(error?.message||error).slice(0,110);
       const status=HOST_DOC.getElementById('idol-status');
       if(status)status.textContent=msg;
       showToast(msg);
@@ -3113,7 +3135,7 @@ ${guide(db,targetApps)}
   }
 
   window.KPOP_PHONE_OS = HOST_WIN.KPOP_PHONE_OS = {
-    _initialized: true, runtimeVersion:"0.12.0",configurePhone, openForest,
+    _initialized: true, runtimeVersion:"0.12.1",configurePhone, openForest,
     mountDOM,
     openPhone,
     closePhone,

@@ -256,3 +256,9 @@
 #kpop-phone-overlay .kp-pref select {width:100%;min-width:0;box-sizing:border-box;margin-top:3px;min-height:38px;padding:5px}
 #kpop-phone-overlay .kp-pref-sites {display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
 #kpop-phone-overlay .kp-pref button {min-height:36px;padding:6px 10px;max-width:100%;white-space:normal}
+
+#kpop-phone-overlay .kp-zh {
+  display:block; margin:5px 0 7px; padding:2px 0 2px 9px;
+  border-inline-start:2px solid var(--kp-acc); font-size:0.96em;
+  line-height:1.6; font-weight:500; overflow-wrap:anywhere; text-align:start;
+}
