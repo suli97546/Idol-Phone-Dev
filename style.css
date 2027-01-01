@@ -262,3 +262,27 @@
   border-inline-start:2px solid var(--kp-acc); font-size:0.96em;
   line-height:1.6; font-weight:500; overflow-wrap:anywhere; text-align:start;
 }
+
+/* Current chat • profile and career */
+#kp-device-root .ip-file{padding:12px 11px 22px;font:13px/1.6 system-ui,"PingFang SC",sans-serif;color:var(--kp-txt);overflow-wrap:anywhere;background:linear-gradient(155deg,#ffbada24,transparent 42%,#89dfff29)}
+#kp-device-root .ip-file header{isolation:isolate;position:relative;overflow:hidden;display:flex;align-items:center;gap:13px;padding:19px 15px;border-radius:22px;color:#243659;background:radial-gradient(circle at 93% 0%,#fff9,transparent 30%),linear-gradient(118deg,#ffbfdc,#f9e8ff 43%,#83dafe);box-shadow:inset 0 1px 1px #fff9,0 7px 18px #579ee317}
+#kp-device-root.dark .ip-file header{background:linear-gradient(125deg,#653959,#3d396a,#1d6594);color:#fbfaff}
+#kp-device-root .ip-file header:after{content:'✧　✦';position:absolute;z-index:-1;right:-16px;top:-17px;font:24px/95px serif;color:white;border:1px solid #fffc;border-radius:50%;width:98px;transform:rotate(-24deg);background:radial-gradient(#fff9 1px,transparent 1.6px) 0 0 / 19px 19px}
+#kp-device-root .ip-file header h3{font-size:20px;letter-spacing:.04em;color:inherit;line-height:1.35;margin:4px 0}
+#kp-device-root .ip-file header small{font:italic 11px Georgia,serif;letter-spacing:1.2px}
+#kp-device-root .ip-stamp{border-radius:50%;display:grid;place-items:center;flex:0 0 54px;height:54px;border:2px solid #fffd;background:radial-gradient(circle at 25% 16%,white,transparent 23%),linear-gradient(145deg,#fff5fb,#b3dcff);box-shadow:0 4px 15px #62489320;color:#334673;font:600 24px serif}
+#kp-device-root .ip-tags{display:flex;flex-wrap:wrap;gap:5px;margin:10px 0}
+#kp-device-root .ip-tags span{background:var(--kp-card);border:1px solid var(--kp-border);padding:3px 10px;border-radius:22px}
+#kp-device-root .ip-pane{display:block;margin:10px 0;border:1px solid var(--kp-border);border-radius:17px;overflow:hidden;background:var(--kp-card);padding:0 13px;box-shadow:0 4px 13px #21468d09}
+#kp-device-root .ip-pane summary{margin:0 -13px;padding:13px;font-size:14px;background:linear-gradient(100deg,#ffbcde36,transparent,#78d7ff33);color:var(--kp-txt)}
+#kp-device-root .ip-field{padding:10px 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);gap:6px;align-items:baseline}
+#kp-device-root .ip-field+.ip-field{border-top:1px dashed var(--kp-border)}
+#kp-device-root .ip-field strong{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+#kp-device-root .ip-field>i{grid-column:1/-1;border-radius:5px;background:var(--kp-sub)}
+#kp-device-root .ip-field i i,#kp-device-root .ip-ap .lit{display:block;height:5px;border-radius:5px;background:linear-gradient(95deg,#fc9ccc,#65ccfc)}
+#kp-device-root .ip-ap{display:flex;gap:3px;margin:-2px 0 12px}
+#kp-device-root .ip-ap i,#kp-device-root .ip-ap .lit{flex:1;height:12px;border-radius:4px;background-color:var(--kp-border)}
+#kp-device-root .ip-ap .lit{box-shadow:0 0 5px #61cbff69}
+#kp-device-root .ip-file label{display:block;margin:8px 0}
+#kp-device-root .ip-file .kp-input{display:block;width:100%;box-sizing:border-box;margin-top:4px;min-height:39px}
+#kp-device-root .ip-file footer,#kp-device-root .ip-file p{font-size:12px;color:var(--kp-txt2);margin:10px 0}

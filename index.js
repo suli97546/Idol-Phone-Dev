@@ -65,57 +65,122 @@ function statRows(raw){
  }
  return rows;
 }
-function readCareer(chat,classes=new Map()){
+function readCareer(chat,classes=new Map(),history={}){
  const stats=new Map();
  for(const msg of chat){
   if(msg.is_user||msg.is_system)continue;
+  const before=new Map();
   for(const block of String(msg.mes).matchAll(/<kpop_stats>([\s\S]*?)<\/kpop_stats>/gi)){
-   for(const {name,value,group} of statRows(block[1])){stats.set(name,value);classes.set(name,group);}
+   for(const {name,value,group} of statRows(block[1])){
+     if(!before.has(name))before.set(name,stats.get(name));
+     stats.set(name,value);
+     if(group!=='OTHER'||!classes.has(name))classes.set(name,group);
+   }
   }
+  if(before.size){history.before=before;history.rounds=(history.rounds||0)+1;}
  }
  return stats;
 }
 function penalty(stats) {
  const values=['体力','心态','饱腹值','健康度'].map(k=>parseFloat(stats.get(k))).filter(Number.isFinite);
  const min=Math.min(...values);
- return min<15?-20:min<30?-10:values.length===4?0:null;
+ return values.length!==4?null:min<15?-20:min<30?-10:0;
 }
 function judge(score,difficulty,modifier) {
  if(modifier===null) return '状态不全，暂不判定';
  const d=score+modifier-difficulty;
  return (d>=20?'大成功':d>=10?'成功':d>=-9?'勉强通过':d>=-19?'失败':'大失败')+' · 差值 '+d;
 }
-function careerPanel(root,chat) {
- const classes=new Map(),stats=readCareer(chat,classes), mod=penalty(stats);
- const add=(tag,text,parent=root)=>{
-  const el=document.createElement(tag); el.textContent=text; parent.append(el); return el;
+const escCard=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const conditionKeys=['体力','心态','饱腹值','健康度'];
+function careerPanel(root,chat,db,personal,networks,networkNames){
+ const accountKeys=new Set(['微博超话','个人超话','超话','微博个人超话']);
+ for(const [id,keys] of Object.entries(networks)){
+   for(const key of [...keys,networkNames[id]])for(const suffix of ['','粉丝','粉丝数','关注者','订阅数'])accountKeys.add((key+suffix).toLowerCase());
+ }
+ const classes=new Map(),history={},stats=readCareer(chat,classes,history),state=db.statsSummary;
+ const get=(...keys)=>keys.map(k=>stats.get(k)).find(v=>v&&!/^(?:待定|未知|暂无|无|未定|暂未|未设置|未出道|未取|暂未确定|未确定|未命名|—|值)$/.test(v));
+ const name=get('艺名','中文名','姓名','韩语名','韩文名','英文名')||'姓名待同步';
+ const field=(key,v)=>{
+   const pair=String(v).match(/^([+-]?\d+(?:\.\d+)?)\s*[/／]\s*(\d+(?:\.\d+)?)(?![\d./／])/);
+   const progress=key!=='剩余行动点'&&pair&&+pair[2]>0&&+pair[1]>=0&&+pair[1]<=+pair[2]&&!/(日期|生日|时间|三围)/.test(key);
+   return `<div class="ip-field"><span>${escCard(key)}</span><strong>${escCard(v)}</strong>${progress?`<i><i style="width:${100*pair[1]/pair[2]}%"></i></i>`:''}</div>`;
  };
- const box=add('section',''); box.className='kp-post-card';
- add('b','生理修正  '+(mod===null?'待同步':mod)+(mod===-20?' · 紧急事件预警':''),box);
- add('p','输入综合分，试算本次行动。结果不扣 AP。',box);
- const score=add('input','',box); score.type='number'; score.min=0; score.max=100; score.value=50;
- score.className='kp-input';
- const difficulty=add('select','',box); difficulty.className='kp-input';
- for(const n of [10,30,50,70,90]) add('option','难度 '+n,difficulty).value=n;
- difficulty.value=50;
- const result=add('p','',box);
- score.oninput=difficulty.onchange=()=>result.textContent=score.value && score.checkValidity()?judge(+score.value,+difficulty.value,mod):'请输入 0–100 分';
- score.oninput();
- if(!stats.size) add('p','尚未收到 kpop_stats。可在刷新中心开启剧情同步。',box);
- const groups=['基础与状态','能力细分','资源与事业','隐藏与风险','个人与入团档案'].map((name,i)=>{
-  const section=add('details',''); section.className='kp-post-card'; section.open=i===0;
-  add('summary',name,section);return section;
- });
- for(const [key,value] of stats){
-  const group=classes.get(key);
-  const i=group.startsWith('INFO_')?4:group==='HIDDEN'?3:group==='RESOURCE'||group==='REP'?2:group==='DETAIL'?1:
-   /风险|私生|泄露|运气|睡眠债|狗仔|黑粉|依赖|派系|暗疾|隐藏/.test(key)?3:
-   /合约|债务|分成|现金|人脉|粉丝|商业|公司|带货|认知|销量|版权|榜单|收入|代言/.test(key)?2:
-   /音域|音色|气息|稳度|细分|律动|节奏|作曲|作词|编曲|控制|表情|镜头/.test(key)?1:0;
-  add('p',key+' · '+value,groups[i]);
+ const fold=(title,body,open=false)=>body?`<details class="ip-pane" ${open?'open':''}><summary>${title}</summary>${body}</details>`:'';
+ const go=(id,title)=>`<button type="button" class="kp-btn sec" onclick="window.KPOP_PHONE_OS.openApp('${id}')">${title}</button>`;
+ let html=`<div class="kp-app-topbar" style="background:var(--kp-head);color:white">${go('home','‹ 桌面')}<b>${personal?'个人资料':'事业档案'}</b>${personal?go('career','看事业 ›'):go('profile','看资料 ›')}</div>
+ <section class="ip-file"><header><div class="ip-stamp">${escCard(Array.from(name)[0])}</div><div><small>✧　${personal?'ARTIST PROFILE':'CAREER LOG'}</small>
+ <h3>${escCard(personal?name:state.stage)}</h3>
+ <div>${escCard(personal?[...new Set(['中文名','韩语名','韩文名','英文名'].map(k=>get(k)).filter(v=>v&&v!==name))].join(' · ')||state.stage:state.time)}</div></div></header>`;
+ const tabs=new Map();
+ const put=(group,k,v)=>tabs.set(group,(tabs.get(group)||'')+field(k,v));
+ const identity={INFO_BASE:'基本资料',INFO_BODY:'外形与风格',INFO_GROUP:'所属与团内定位',INFO_FAN:'粉丝与应援',INFO_SNS:'社交与签名'};
+ const career={ATTR:'基础属性',SKILL:'舞台技能',DETAIL:'能力细分',REP:'知名度与粉丝',RESOURCE:'事业资源与合约',BASE:'语言与专业能力',EXTRA:'生活状态',HIDDEN:'隐藏状态与风险'};
+ for(const [k,v] of stats){
+   const g=classes.get(k);
+   const person=identity[g]||(/^(中文名|姓名|韩语名|韩文名|英文名|艺名|出生日期|生日|国籍|年龄|性别|性取向|MBTI|家庭.*|是否绿卡)$/.test(k)?'基本资料':
+     /^(身高|体重|腿长|三围|穿衣风格|发色|瞳色|外貌特点|特殊特点)$/.test(k)?'外形与风格':
+     /^(团名|团内定位|所属公司|出道日期|入团日期)$/.test(k)?'所属与团内定位':null);
+   if(personal){
+     if(person){
+       if(g==='INFO_SNS'&&accountKeys.has(k.toLowerCase()))continue;
+       put(person,k,v);
+     }
+   }else if(!person&&!conditionKeys.includes(k))put(career[g]||(/风险|暗疾|睡眠债|隐藏/.test(k)?'隐藏状态与风险':'其他记录'),k,v);
+ }
+ if(personal){
+   const p=db.storyProfile||{};
+   html+='<div class="ip-tags">'+['年龄','国籍','MBTI','所属公司','团名','团内定位'].filter(k=>get(k)).map(k=>'<span>'+escCard(get(k))+'</span>').join('')+'</div>';
+   for(const title of Object.values(identity))html+=fold(title,tabs.get(title),title==='基本资料');
+   let sns='';
+   for(const [id,a] of Object.entries(p.accounts||{})){
+     if(!a)continue;
+     const label=networkNames[id]||id;
+     sns+=field(label,a.opened?(a.name||'已开通')+(a.fans?' · 粉丝 '+a.fans:''):a.closed?'未开通':'开通情况未知');
+   }
+   if(p.topic)sns+=field('微博超话',p.topic);
+   html+=fold('平台账号',sns,true);
+   if(!tabs.size&&!sns)html+='<p>暂时没有个人资料。等剧情状态栏写入姓名、外形或入团信息后，这里会自动整理。</p>';
+ }else{
+   const ap=state.ap.match(/^(\d+)\s*[/／]\s*(\d+)$/);
+   html+='<article class="ip-pane">'+field('剩余行动点',state.ap);
+   if(ap&&+ap[2]===14)html+='<div class="ip-ap">'+Array.from({length:14},(_,i)=>'<i class="'+(i<+ap[1]?'lit':'')+'"></i>').join('')+'</div>';
+   if(state.publicNews)html+=field('公开近况',state.publicNews);
+   html+='</article>';
+   const changes=[],rounds=history.rounds||0;
+   if(rounds)for(const [k,last] of history.before){
+       const v=stats.get(k);
+       if((classes.get(k)||'').startsWith('INFO_')||classes.get(k)==='HIDDEN')continue;
+       const a=last?.match(/^(-?\d+(?:\.\d+)?)\s*[/／]\s*(\d+|∞)/),b=v.match(/^(-?\d+(?:\.\d+)?)\s*[/／]\s*(\d+|∞)/);
+       if(a&&b&&a[2]===b[2]&&+a[1]!==+b[1])changes.push(field(k,a[1]+' → '+b[1]+' / '+b[2]));
+   }
+   html+=fold('最近一次属性变化',changes.join('')||'<p>'+(rounds<2?'收到两次属性记录后，才能对比变化。':'本次没有可对比的数值变化。')+'</p>',true);
+   const mod=penalty(stats);
+   const values=conditionKeys.map(k=>parseFloat(stats.get(k)));
+   const min=Math.min(...values.filter(Number.isFinite));
+   const weakest=conditionKeys.filter((_,i)=>values[i]===min).join('、');
+   html+=fold('行动状态',conditionKeys.map(k=>field(k,stats.get(k)||'待同步')).join('')+
+     '<p>'+ (mod===null?'状态信息不足，暂时无法试算。':escCard(weakest)+'最低，为 '+min+' 分。'+(mod?'试算扣 '+(-mod)+' 分。':'试算不扣分。'))+'</p>',true);
+   html+=fold('行动试算 · 可选',`<p>估一下这次行动能否成功。综合分由你按行动相关能力估计，难度由你选择。不会消耗 AP、发送消息或改变剧情。</p>
+   <p>四项状态取最低分。低于 15 扣 20 分，15 到 29 扣 10 分，30 及以上不扣分。</p>
+   <label>预计综合分（0–100）<input class="kp-input" type="number" min="0" max="100" placeholder="例如 70" data-score></label>
+   <label>行动难度<select class="kp-input" data-diff>${[10,30,50,70,90].map((n,i)=>'<option value="'+n+'" '+(n===50?'selected':'')+'>'+['很容易','简单','普通','困难','极难'][i]+' · '+n+'</option>').join('')}</select></label>
+   <p data-result aria-live="polite"></p><p>差值 ≥20 大成功，10～19 成功，−9～9 勉强通过，−19～−10 失败，≤−20 大失败。</p>`);
+   for(const title of [...Object.values(career),'其他记录'])html+=fold(title,tabs.get(title));
+ }
+ root.innerHTML=html+'<footer>仅根据当前聊天的状态栏整理 · 缺失项目沿用最近记录</footer></section>';
+ const input=root.querySelector('[data-score]'),diff=root.querySelector('[data-diff]'),result=root.querySelector('[data-result]');
+ if(input&&diff&&result){
+   const modifier=penalty(stats);
+   input.oninput=diff.onchange=()=>{result.textContent=modText(input,diff,modifier);};
+   result.textContent=modifier===null?'请等四项状态同步后再试算。':'填入预计综合分后查看结果。';
  }
 }
-
+function modText(input,diff,mod){
+ if(mod===null)return '状态不全，暂不判定';
+ if(!input.value||!input.checkValidity())return '请输入 0–100 的整数';
+ return input.value+' − '+Math.abs(mod)+' − '+diff.value+' = '+(+input.value+mod-diff.value)+' · '+judge(+input.value,+diff.value,mod).split(' · ')[0];
+}
 
 function targets(db) {
  return selectApps(db.checkedApps,db.statsSummary.time,db.level);
@@ -167,7 +232,8 @@ const chosen=targets;
   const DEFAULT_JAILBREAK_SYS = '你是虚构偶像生涯模拟器的手机信息生成器。';
   const DEFAULT_JAILBREAK_POST = '仅生成新内容，韩语发言请附中文翻译。';
   const APP_CATALOG = [
-    {id:'career',name:'事业档案',icon:'📋',color:'var(--kp-btn-bg)',textColor:'#fff'},
+    {id:'profile',name:'个人资料',desc:'身份与社交',icon:'🪪',color:'linear-gradient(140deg,#fc91ba,#93dafa)',textColor:'#fff'},
+    {id:'career',name:'事业档案',desc:'成长与行动',icon:'📋',color:'var(--kp-btn-bg)',textColor:'#fff'},
     { id: 'kakao', name: 'KakaoTalk', icon: '💛', color: 'linear-gradient(135deg,#FAE100,#f5c400)', textColor: '#191919', checkable: true, desc: '韩国人脉/爱豆私聊' },
     { id: 'wechat', name: '微信', icon: '🟢', color: 'linear-gradient(135deg,#07C160,#059669)', textColor: '#fff', checkable: true, desc: '国人/内娱/朋友圈' },
     { id: 'secret_forest', name: '秘密森林', icon: '🌲', color: 'linear-gradient(135deg,#0ea5e9,#0284c7)', textColor: '#fff', checkable: true, desc: '21人男豆私密群' },
@@ -2425,9 +2491,8 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
 
     // 1. HOME SCREEN (Spacious 3x3 Scrollable Grid + Top Sky-Blue Glass Widget)
     if (!available(currentView,db.statsSummary.time)) currentView='home';
-    if(currentView==='career'){
-      bodyEl.innerHTML='<div class="kp-app-topbar" style="background:var(--kp-head);color:white"><button class="kp-btn" onclick="window.KPOP_PHONE_OS.openApp(\'home\')">‹ 桌面</button>事业档案</div>';
-      careerPanel(bodyEl,ST_API()?.getContext?.().chat||[]);
+    if(currentView==='career'||currentView==='profile'){
+      careerPanel(bodyEl,ST_API()?.getContext?.().chat||[],db,currentView==='profile',networks,networkNames);
     } else if (currentView === 'home') {
       const scRisk = parseInt(db.statsSummary.scandal) || 0;
       const cyc = computeCyclePhase(db.cycleTracker);
@@ -3029,8 +3094,8 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
       if(body)body.scrollTop=0;
     }catch(error){
       currentView='home';
-      console.error('[Idol Phone 0.12.2] secret_forest',error);
-      const msg='秘密森林 0.12.2 · '+String(error?.message||error).slice(0,110);
+      console.error('[Idol Phone 0.12.3] secret_forest',error);
+      const msg='秘密森林 0.12.3 · '+String(error?.message||error).slice(0,110);
       const status=HOST_DOC.getElementById('idol-status');
       if(status)status.textContent=msg;
       showToast(msg);
@@ -3135,7 +3200,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
   }
 
   window.KPOP_PHONE_OS = HOST_WIN.KPOP_PHONE_OS = {
-    _initialized: true, runtimeVersion:"0.12.2",configurePhone, openForest,
+    _initialized: true, runtimeVersion:"0.12.3",configurePhone, openForest,
     mountDOM,
     openPhone,
     closePhone,
