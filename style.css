@@ -351,3 +351,12 @@
 #kp-device-root .sg-time span:last-child{font-size:.94em}
 #kp-device-root .sg-page .sg-time{flex-wrap:wrap}
 #kp-device-root .sg-page .sg-grid>.sg-pet{pointer-events:none}
+
+#kp-device-root .ip-life{display:grid;gap:10px;padding:14px;font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+#kp-device-root .ip-life label{display:flex;gap:8px;align-items:center;min-height:34px}
+#kp-device-root .ip-life article{margin:0;padding:12px}
+#kp-device-root .ip-life small{color:var(--kp-txt2);font-size:12px}
+#kp-device-root #ip-busy:not([hidden]){display:flex;justify-content:center;align-items:center;gap:10px;padding:7px;font-size:13px;background:var(--kp-sub);color:var(--kp-txt)}
+#ip-busy:before{content:'✦';color:var(--kp-acc);animation:ip-life-breathe 1s ease-in-out infinite alternate}
+@keyframes ip-life-breathe{to{opacity:.3;transform:scale(.7)}}
+@media(prefers-reduced-motion:reduce){#ip-busy:before{animation:none}}
