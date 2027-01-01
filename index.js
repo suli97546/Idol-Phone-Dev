@@ -962,6 +962,62 @@ const chosen=targets;
   function eventKey(prefix,who,body,source,time){
     return makeHash(prefix, JSON.stringify([who,body,source,time]));
   }
+
+  // The story prompt keeps its original selection policy. Only manual refresh uses this plan.
+  function selectedNow(db){
+    const valid=new Set(catalog(db).filter(a=>a.checkable).map(a=>a.id));
+    return [...new Set(db.checkedApps||[])].filter(id=>valid.has(id));
+  }
+  const unitFor=id=>id==='work'?'条通告':['secret_forest','wechat','kakao','bubble'].includes(id)?'条消息':'帖';
+  function manualPlan(db,id,moments=false){
+    const cfg=db.refreshConfig||{};
+    const posts=moments||unitFor(id)==='帖';
+    const n=Number(cfg[moments?'moments':id]||(posts?cfg.posts:0)||0);
+    const count=n?limit(n,id==='secret_forest'?12:1,posts?15:40,0):0;
+    const comments=posts&&!(id==='naver'&&month(db.statsSummary.time)>=202003)?limit(cfg.comments,0,23,0):0;
+    return {id,count,comments,posts,moments};
+  }
+  function planText(plan){
+    if(!plan)return '';
+    const {id,count,comments,posts,moments}=plan;
+    const n=count?'恰好 '+count:'若干';
+    if(posts)return (moments?'仅生成朋友圈，不写私聊。':'')+'生成'+n+'个不同的 POST，每帖一行 POST、至少一行 BODY。'+(id==='naver'&&!comments?'遵守当期评论规则。':comments?'每帖'+(replyRanges[comments]?' ':'恰好 ')+replyLabel(comments)+' 条不同的 REPLY，必须写出评论正文。':'按热度写出不同的 REPLY。')+'图片视频请用文字描述。';
+    if(id==='work')return '输出'+(count?n:'4～6')+'条 WORK，格式 WORK: 标题 | 类型 | AP消耗 | 收益 | 备注。';
+    return '仅生成'+(id==='secret_forest'&&!count?'至少 12':n)+'条不同的 MSG，不写 ME，不生成帖子。';
+  }
+  function validatePlan(plan,draft,counts){
+    if(!plan)return;
+    const {id,count,comments,posts,moments}=plan;
+    const floor=-draft.currentBatchId;
+    const rows=(moments?draft.wechatMoments:draft.forums[id]||[]).filter(p=>p._floor===floor&&!p.isMessage);
+    const got=posts?rows.length:id==='work'?counts.addedWorks:counts.addedMsgs;
+    if(id==='secret_forest'&&!count&&got<12)throw Error('实际 '+got+'，需要至少 12 条消息');
+    if(!got||count&&count!==got)throw Error('实际 '+got+'，需要 '+(count||'至少一')+(posts?'帖':unitFor(id)));
+    if((count||comments)&&posts&&rows.some(p=>!String(p.body||'').trim()))throw Error('部分帖子缺少正文');
+    const [low,high]=replyRanges[comments]||[comments,comments];
+    if(comments&&rows.some(p=>p.replies.length<low||p.replies.length>high))throw Error('每帖需要 '+replyLabel(comments)+' 条有效评论');
+  }
+  const replyRanges={21:[3,5],22:[6,10],23:[11,20]};
+  const replyLabel=n=>replyRanges[n]?.join('–')||String(n);
+  function quantitySelect(db,id,caption,max=15,min=1){
+    const v=Number(db.refreshConfig?.[id]||0);
+    return `<label>${escCard(caption)}<select class="kp-input" onchange="window.KPOP_PHONE_OS.quantity('${id}',this.value)"><option value="0">${id==='posts'||id==='comments'?'自动':id==='moments'||unitFor(id)==='帖'?'跟随统一':'自动'}</option>${id==='comments'?['精简','标准','丰富'].map((l,i)=>`<option value="${21+i}" ${v===21+i?'selected':''}>${l} ${replyLabel(21+i)}</option>`).join(''):''}${Array.from({length:max-min+1},(_,i)=>`<option value="${i+min}" ${v===i+min?'selected':''}>${i+min}</option>`).join('')}</select></label>`;
+  }
+  function quantityPanel(db){
+    const ids=selectedNow(db),names=new Map(catalog(db).map(a=>[a.id,a.name]));
+    const rows=ids.map(id=>quantitySelect(db,id,names.get(id)+' · '+unitFor(id),unitFor(id)==='帖'?15:40,id==='secret_forest'?12:1)).join('');
+    const report=db.refreshReport||{};
+    return `<section class="ip-plan"><b>独立刷新 · 全部勾选栏目</b>
+      <small>按勾选顺序逐栏请求，单个平台刷新也沿用数量。数量越多，耗时和费用越高。Naver 按剧情年代限制评论。</small>
+      ${quantitySelect(db,'posts','统一帖数')}${quantitySelect(db,'comments','每帖评论',20)}
+      ${rows}${ids.includes('wechat')?quantitySelect(db,'moments','朋友圈 · 帖（单独刷新）'):''}
+      <small>自动由模型决定。秘密森林默认要求至少 12 条。单独设置覆盖统一帖数。</small>
+      ${ids.map(id=>report[id]?`<div class="ip-result"><span>${escCard(names.get(id))} · ${escCard(report[id].text)}</span>${report[id].failed?`<button class="kp-btn sec" onclick="window.KPOP_PHONE_OS.refreshCheckedAppsNow('${id}')">补刷</button>`:''}</div>`:'').join('')}
+      ${ids.some(id=>report[id]?.failed)?'<button class="kp-btn sec" onclick="window.KPOP_PHONE_OS.refreshCheckedAppsNow(\'failed\')">只补刷失败栏目</button>':''}
+    </section>`;
+  }
+
+
   function requestGroups(ids){
     const privateIds=['kakao','wechat','work','secret_forest'];
     return [ids.filter(x=>!privateIds.includes(x)),...ids.filter(x=>privateIds.includes(x)).map(x=>[x])].filter(g=>g.length);
@@ -1230,7 +1286,7 @@ const chosen=targets;
             curApp==='bubble'?['MSG','ME','POST','BODY','REPLY']:
             curApp==='weibo'?['POST','BODY','REPLY','HOTSEARCH']:
             curApp==='ins'?['POST','INS_POST','INS_INFO','BODY','REPLY']:['POST','BODY','REPLY'];
-          if(supported.includes('BODY'))supported.push('IMAGE','PHOTO','VIDEO','配图','图片','视频画面');
+          if(supported.includes('BODY'))supported.push('AUTHOR','COMMENT','DANMAKU','INS_REPLY','IMAGE','PHOTO','VIDEO','配图','图片','视频画面');
           if(!options.allowed.includes(curApp)||!supported.includes(field))continue;
         }
       }
@@ -1512,6 +1568,7 @@ const chosen=targets;
         continue;
       }
 
+      if(curPost&&/^AUTHOR\s*[:：]/i.test(line)){curPost.author=line.replace(/^AUTHOR\s*[:：]\s*/i,'').slice(0,40);continue}
       const media=line.match(/^(IMAGE|PHOTO|VIDEO|配图|图片|视频画面)\s*(\d*)\s*[:：]\s*(.+)$/i);
       if(media&&curPost&&!curPost._isWorkProxy){
         const kind=/video|视频/i.test(media[1])?'视频画面':'配图';
@@ -1950,7 +2007,7 @@ const chosen=targets;
     return '<kpop_phone_directive>\n' + parts.join('\n') + '\n</kpop_phone_directive>';
   }
 
-  async function callPhoneAPI(targetApps, customRerollPrompt, replaceAppId,recipient) {
+  async function callPhoneAPI(targetApps, customRerollPrompt, replaceAppId,recipient,plan) {
     if(flight)throw Error('请等待当前正文生成结束');
     const ticket=epoch;
     if(!active)throw Error("小手机已关闭");
@@ -1972,7 +2029,7 @@ const chosen=targets;
       publicOnly ? targetApps.map(id=>id+' 已有标题：'+(db.forums[id]||[]).slice(0,5).map(p=>p.title).join('、')).join('\n') :
       buildExistingHistoryAntiRepeatSummary(db,replaceAppId);
     const appListStr = targetApps.map(a => `[APP: ${a}]`).join(', ');
-    const userPrompt = `【当前角色状态摘要】
+    let userPrompt = `【当前角色状态摘要】
 阶段: ${db.statsSummary.stage} | 时间: ${db.statsSummary.time}
 
 【最近剧情上下文】
@@ -1996,6 +2053,11 @@ ${guide(db,targetApps)}
    WORK: 通告或考核名称 | 类型(舞台/综艺/影视/代言/时尚/考核) | 1AP | 预计收益或属性加成 | 经纪人详细备注说明
    （⚠️在 [APP: work] 下必须使用 WORK: 标记，严禁使用 POST:！）`;
 
+    if(plan){
+      userPrompt=userPrompt.split('4. 仅当选中')[0].replace('仅按需选用','本次必须输出')+'\n'+planText(plan);
+      if(['wechat','kakao'].includes(channel)&&!plan.moments)userPrompt+=' 使用通讯录中的 CHAT 或 GROUP 名称。';
+      if(plan.posts)userPrompt+=' 每篇可附 AUTHOR: 发布者昵称，独占一行，未知则省略。';
+    }
     let sysPrompt = st.enableJailbreak ? (st.jailbreakSys || DEFAULT_JAILBREAK_SYS) : 'You are a K-POP simulator phone content generator.';
     let postPrompt = st.enableJailbreak ? (st.jailbreakPost || DEFAULT_JAILBREAK_POST) : '';
     postPrompt += `
@@ -2058,14 +2120,22 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
     const blocks=[...responseText.matchAll(/<kpop_ui>([\s\S]*?)<\/kpop_ui>/gi)];
     if((responseText.match(/<\/?kpop_ui>/gi)||[]).length!==blocks.length*2)
       throw Error('响应未完成，保留原列表');
-    const cleanBlock=blocks.length?blocks.map(m=>m[1]).join('\n'):responseText;
+    let cleanBlock=blocks.length?blocks.map(m=>m[1]).join('\n'):responseText;
     if(scope!==getChatScopeId()) throw Error('已切换聊天，忽略旧请求');
     const dbNow = loadDB();
     const present=[...cleanBlock.matchAll(/^[ \t]*[\[【]APP\s*[:：]\s*([^\]】]+)[\]】]/gim)].map(m=>normalizeAppId(m[1]));
-    if(!present.length || present.some(id=>!targetApps.includes(id)) || !/^(?:POST|MSG|WORK|INS_POST|HOTSEARCH|BANK|ME|SYS)\s*\d*\s*[:：]/im.test(cleanBlock))
+    if(!present.length || (plan?!present.includes(channel):present.some(id=>!targetApps.includes(id))) || !/^(?:POST|MSG|WORK|INS_POST|HOTSEARCH|BANK|ME|SYS)\s*\d*\s*[:：]/im.test(cleanBlock))
       throw Error('平台或数据格式不符，保留原内容');
+    if(plan&&targetApps.length===1&&present.includes(channel)){
+      // Never apply another platform's data. Keep only the requested section.
+      cleanBlock=cleanBlock.split(/(?=^[ \t]*[\[【]APP\s*[:：])/gim).filter(part=>{
+        const name=part.match(/^[ \t]*[\[【]APP\s*[:：]\s*([^\]】]+)/i)?.[1];
+        return name&&normalizeAppId(name)===channel;
+      }).join('\n');
+    }
     const draft=structuredClone(dbNow);
     const resCounts = ingestKpopUIData(cleanBlock, draft, { replaceApp: replaceAppId,allowed:targetApps });
+    if(plan)validatePlan(plan,draft,resCounts);
     if(!resCounts.addedPosts&&!resCounts.addedMsgs&&!resCounts.addedWorks)
       throw Error('没有可用的目标平台内容，原数据已保留');
     for(const id of resCounts.round){
@@ -2147,6 +2217,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
 
   // Universal In-Phone Modal (Never calls browser prompt/confirm!)
   function openInPhoneModal(config) {
+    if(!config.customHTML?.includes('id="ip-wall"'))editor=null;
     const mask = HOST_DOC.getElementById('kp-inmodal-mask');
     const box = HOST_DOC.getElementById('kp-inmodal-box');
     if (!mask || !box) return;
@@ -2190,7 +2261,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
   function closeInPhoneModal() {
     const mask = HOST_DOC.getElementById('kp-inmodal-mask');
     if (mask) mask.classList.remove('open');
-    currentInModalConfirm = null;
+    editor=null;currentInModalConfirm = null;
   }
 
   function confirmInPhoneModal() {
@@ -2294,12 +2365,13 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
   }
 
   function renderRerollBar(appId, placeholder) {
-    return `<div class="kp-reroll-bar">
+    const plan=manualPlan(loadDB(),appId,appId==='wechat'&&loadDB().wechatTab==='moments');
+    return `<details class="ip-disclosure"><summary>独立刷新 · ${plan.count||'自动'}${plan.posts?'帖':unitFor(appId)}　⌄</summary><div class="kp-reroll-bar">
       <input class="kp-input" id="kp-reroll-inp-${appId}" placeholder="${placeholder || '🎲 输入重Roll定向提示词...'}" />
       <button class="kp-btn" onclick="window.KPOP_PHONE_OS.triggerAppReroll('${appId}', false,true)">刷新</button>
       ${!['secret_forest','work'].includes(appId)?'':`<button class="kp-btn sec" title="仅替换上次独立生成的批次" onclick="window.KPOP_PHONE_OS.triggerAppReroll('${appId}',false)">重抽</button>`}
       <button class="kp-btn sec" onclick="window.KPOP_PHONE_OS.triggerAppReroll('${appId}', true)" title="加入待注入队列交给GM">📥 注入</button>
-    </div>`;
+    </div><button class="ip-edit" onclick="window.KPOP_PHONE_OS.openApp('refresh_center')">设置数量</button></details>`;
   }
 
 
@@ -2422,6 +2494,195 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
     return !Object.hasOwn(networkNames,key)||!!db.storyProfile?.accounts?.[key]?.opened;
   }
 
+
+  const displayKey=(id,name='')=>JSON.stringify([id,name]);
+  const attr=v=>escCard(v).replaceAll('"','&quot;').replaceAll("'",'&#39;');
+  const displayPlatforms=db=>({common:'通用资料',...Object.fromEntries(catalog(db).filter(a=>a.checkable&&!['work','secret_forest'].includes(a.id)).map(a=>[a.id,a.name])),privateIns:'Instagram 小号'});
+  function identity(db,id,name=''){
+    const records=db.displayCards||{};
+    const local=records[displayKey(id,name)]||{};
+    const base=name||id==='common'?{}:records[displayKey('common')]||{};
+    return {nick:local.nick||name||db.storyProfile?.accounts?.[id]?.name||base.nick||'我',bio:local.bio||base.bio||'',photo:local.photo||base.photo||'',wall:local.wall||base.wall||''};
+  }
+  function avatar(person,cls=''){
+    return `<span class="ip-avatar ${cls}" data-ip-img="${attr(person.photo)}">${escCard(Array.from(person.nick||'?')[0])}</span>`;
+  }
+  function editLink(id,label='编辑资料'){
+    return `<button type="button" class="ip-edit" onclick="window.KPOP_PHONE_OS.editIdentity('${id}')">${label}</button>`;
+  }
+  function myCard(db,id){
+    const user=identity(db,id);
+    return `<section class="ip-card" data-ip-img="${attr(user.wall)}">${avatar(user)}<span><b>${escCard(user.nick)}</b><small>${escCard(user.bio)}</small></span>${editLink(id)}</section>`;
+  }
+  function accountPanel(db){
+    return `<details class="ip-plan"><summary>我的头像与昵称 · 分平台设置</summary><small>留空继承通用资料。昵称只改变显示，不会自动注册、公开身份或增加粉丝。照片仅存于本机浏览器。</small>${myCard(db,'common')}${Object.entries(displayPlatforms(db)).slice(1).map(([id,name])=>`<label>${escCard(name)} ${editLink(id,escCard(identity(db,id).nick)+' ›')}</label>`).join('')}</details>`;
+  }
+  // Only random image references enter the chat archive; pixels stay on this device.
+  let imageStore,editor=null;
+  const imageCache=new Map();
+  function pictures(){
+    if(!imageStore)imageStore=new Promise((resolve,reject)=>{
+      const request=indexedDB.open('idolPhonePictures',1);
+      request.onupgradeneeded=()=>request.result.createObjectStore('photos');
+      request.onsuccess=()=>resolve(request.result);
+      request.onerror=()=>reject(request.error);
+    });
+    return imageStore;
+  }
+  async function imageIO(key,value){
+    if(!key)return '';
+    const cacheKey=JSON.stringify([getChatScopeId(),key]);
+    if(value===undefined&&imageCache.has(cacheKey))return imageCache.get(cacheKey);
+    const source=await pictures();
+    const result=await new Promise((resolve,reject)=>{
+      const tx=source.transaction('photos',value===undefined?'readonly':'readwrite');
+      const store=tx.objectStore('photos');
+      const req=value===undefined?store.get(cacheKey):value?store.put(value,cacheKey):store.delete(cacheKey);
+      tx.oncomplete=()=>resolve(value===undefined?req.result:value);
+      tx.onabort=()=>reject(tx.error);
+    });
+    if(imageCache.size>64)imageCache.clear();
+    imageCache.set(cacheKey,result||'');
+    return result||'';
+  }
+  function paintImage(el,url){
+    if(!el)return;
+    const ok=/^data:image\/jpeg;base64,[a-z0-9+/=]+$/i.test(url||'');
+    el.style.backgroundImage=ok?'url("'+url+'")':'';
+    el.classList.toggle('ip-has-image',ok);
+  }
+  function hydrate(root){
+    for(const el of root?.querySelectorAll?.('[data-ip-img]')||[]){
+      const key=el.dataset.ipImg;
+      if(key)imageIO(key).then(url=>{if(el.isConnected&&el.dataset.ipImg===key)paintImage(el,url)}).catch(()=>{});
+    }
+  }
+  async function photoURL(file,wall){
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>12*1024*1024)throw Error('请选择 12 MB 以内的 JPG、PNG、WebP');
+    const img=await createImageBitmap(file);
+    try{
+      const c=HOST_DOC.createElement('canvas');
+      const w=wall?img.width:Math.min(img.width,img.height),h=wall?img.height:w;
+      const scale=Math.min(1,(wall?1280:320)/Math.max(w,h));
+      c.width=Math.max(1,Math.round(w*scale));c.height=Math.max(1,Math.round(h*scale));
+      const ctx=c.getContext('2d');
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
+      ctx.drawImage(img,(img.width-w)/2,(img.height-h)/2,w,h,0,0,c.width,c.height);
+      return c.toDataURL('image/jpeg',.85);
+    }finally{img.close()}
+  }
+  function editIdentity(id,contact=false){
+    const db=loadDB();
+    if(getChatScopeId()==='default_kpop_chat')return showToast('请先进入聊天');
+    if(!Object.hasOwn(displayPlatforms(db),id))return;
+    const target=contact?(id==='wechat'?db.activeWechatTarget:db.activeKakaoTarget):'';
+    if(contact&&!target)return;
+    const key=displayKey(id,target),own=db.displayCards?.[key]||{};
+    const draft=editor={key,scope:getChatScopeId(),pending:0,changes:{},saving:false};
+    const picker=(kind,label)=>`<label>${label}<input type="file" accept="image/jpeg,image/png,image/webp" onchange="window.KPOP_PHONE_OS.pickPhoto('${kind}',this.files[0])"></label><button class="ip-edit" onclick="window.KPOP_PHONE_OS.pickPhoto('${kind}',null)">恢复默认${label}</button>`;
+    openInPhoneModal({title:contact?'聊天设置 · '+escCard(target):escCard(displayPlatforms(db)[id]),confirmText:'保存资料',
+      customHTML:`<div class="ip-plan"><div id="ip-wall" class="ip-preview"><div id="ip-photo" class="ip-avatar">${escCard(Array.from(identity(db,id,target).nick)[0])}</div></div>
+      <label>${contact?'备注':'昵称'}<input id="ip-nick" class="kp-input" maxlength="32" placeholder="留空恢复默认" value="${attr(own.nick||'')}"></label>
+      ${contact?'':`<input class="kp-input" maxlength="120" placeholder="个人简介" id="ip-bio" value="${attr(own.bio||'')}">`}
+      ${picker('photo','头像')}${picker('wall',contact?'专属聊天背景':'主页背景')}
+      <small id="ip-info">图片仅保存在本机。备注不会改变聊天对象的原名。</small></div>`,
+      onConfirm:()=>{saveIdentity(draft);return true}
+    });
+    for(const kind of ['photo','wall']){
+      const k=identity(db,id,target)[kind];
+      if(k)imageIO(k).then(url=>{if(editor===draft&&!(kind in draft.changes))paintImage(HOST_DOC.getElementById('ip-'+kind),url)}).catch(()=>{});
+    }
+  }
+  async function saveIdentity(draft){
+    if(editor!==draft||draft.saving||draft.pending||draft.scope!==getChatScopeId())return;
+    draft.saving=true;
+    try{
+      const old=loadDB().displayCards?.[draft.key]||{};
+      const next={...old,nick:HOST_DOC.getElementById('ip-nick').value.trim().slice(0,32),bio:HOST_DOC.getElementById('ip-bio')?.value.trim().slice(0,120)||''};
+      for(const [kind,url] of Object.entries(draft.changes)){
+        if(editor!==draft||draft.scope!==getChatScopeId())return;
+        const key=url?'img_'+Date.now()+'_'+Math.random().toString(36).slice(2):'';
+        if(key)await imageIO(key,url);
+        next[kind]=key;
+      }
+      if(editor!==draft||draft.scope!==getChatScopeId())return;
+      const db=loadDB();
+      (db.displayCards??={})[draft.key]=next;
+      saveDB(db);
+      for(const kind of ['photo','wall'])if(old[kind]&&old[kind]!==next[kind])imageIO(old[kind],'').catch(()=>{});
+      closeInPhoneModal();renderPhoneView();showToast('已保存当前存档的资料');
+    }catch{draft.saving=false;showToast('保存失败，请检查浏览器存储权限和可用空间')}
+  }
+  async function pickPhoto(kind,file){
+    const d=editor;
+    if(!d||d.saving||d.pending||!['wall','photo'].includes(kind)||file===undefined)return;
+    d.pending++;
+    try{
+      const url=file?await photoURL(file,kind==='wall'):'';
+      if(editor!==d)return;
+      d.changes[kind]=url;
+      paintImage(HOST_DOC.getElementById('ip-'+kind),url);
+      HOST_DOC.getElementById('ip-info').textContent='已预览，点保存资料生效';
+    }catch(e){showToast('图片无法读取，请换用 12 MB 内的 JPG、PNG 或 WebP')}
+    finally{d.pending--}
+  }
+
+
+  const nativeStyles={wechat:['#07c160','微信'],kakao:['#ffdc00','KakaoTalk'],ins:['#da367c','Instagram'],weibo:['#ff8200','微博'],xhs:['#ff2442','小红书'],bilibili:['#fb7299','哔哩哔哩'],youtube:['#ef2020','YouTube'],reddit:['#ff4500','Reddit'],twitter:['#1d9bf0','Twitter'],pann:['#ed4653','Pann'],theqoo:['#405784','theqoo'],bubble:['#a880cb','bubble'],weverse:['#13bfba','Weverse'],melon:['#2ab84f','Melon'],secret_forest:['#226050','秘密森林'],douyin:['#fc3168','抖音'],tiktok:['#ff2350','TikTok']};
+  function brand(id,db){
+    if(id==='twitter'&&month(db.statsSummary.time)>=202307)return ['#111','X'];
+    return nativeStyles[id]||['#6379bd',catalog(db).find(a=>a.id===id)?.name||'动态'];
+  }
+  function nativeHeader(id,db){
+    const [accent,title]=brand(id,db);
+    return `<header class="ip-top"><button onclick="window.KPOP_PHONE_OS.openApp('home')">‹ 桌面</button><b>${escCard(title)}</b>${id==='ins'?`<button onclick="window.KPOP_PHONE_OS.toggleInsMode()">${db.insAccountMode==='private'?'小号 ⇄':'大号 ⇄'}</button>`:editLink(id,'我的')}</header>`;
+  }
+  function nativeFeed(id,list){
+    const db=loadDB(),key=id==='ins'&&db.insAccountMode==='private'?'privateIns':id;
+    const rows=list.map((p,i)=>({p,i})).filter(({p})=>!p.ownerKey||p.ownerKey===key);
+    const byline=p=>p.ownerKey?identity(db,key):{nick:p.author||p.badge||brand(id,db)[1]};
+    const stream=['bilibili','youtube','douyin','tiktok','melon','vlive','welive'].includes(id);
+    const style=id==='xhs'?'water':stream?'video':['pann','theqoo','naver','instiz','kforum','douban'].includes(id)?'board':'timeline';
+    const feed=rows.map(({p,i},order)=>{
+      const who=byline(p),count=p.replies?.length||p.comments_count||0;
+      const media=pictureText(p.body||'',id);
+      const title=`<strong>${bilingual(p.title||'动态')}</strong>`;
+      const head=`<div class="ip-by">${avatar(who)}<b>${escCard(who.nick)}</b><small>${escCard(p.views||'')}</small></div>`;
+      const text=`<div class="ip-copy">${media}</div>`;
+      const meta=`<footer>${id==='reddit'?'讨论串 · ':id==='bilibili'?'弹幕与':''}${count} 条评论　›</footer>`;
+      let content=head+title+text+meta;
+      if(style==='water')content=text+title+head+meta;
+      else if(style==='video')content=text+title+head+meta;
+      else if(style==='board')content=`<small>${p.hot?'HOT':String(order+1).padStart(2,'0')}　${p.badge||''}</small>${title}${meta}`;
+      else if(id==='ins')content=head+text+title+meta;
+      else if(id==='reddit')content=`<aside>▲<br>${p.views||'·'}<br>▽</aside><div>${head+title+text+meta}</div>`;
+      return `<article tabindex="0" role="button" data-post="${i}" onclick="window.KPOP_PHONE_OS.openPostDetail(${i})" onkeydown="if(event.key==='Enter')this.click()">${content}</article>`;
+    }).join('');
+    return `<div class="ip-feed ${style}">${feed||'<p>这个账号暂无动态</p>'}</div>`;
+  }
+  function roomView(app,db,chat,key){
+    const wx=app==='wechat',person=identity(db,app,key),my=identity(db,app);
+    const send=wx?'sendWechatMsg':'sendKakaoMsg';
+    const meta=[chat.role,chat.sign,chat.affection].filter(Boolean).join(' · ');
+    return `<div class="ip-chat">
+      <header class="ip-top"><button onclick="window.KPOP_PHONE_OS.exitChatRoom('${app}')">‹ 消息</button><b>${escCard(person.nick)}</b><button aria-label="设置好友备注、头像与聊天背景" onclick="window.KPOP_PHONE_OS.editIdentity('${app}',true)">•••</button></header>
+      <details class="ip-tools"><summary>聊天资料与刷新</summary><p>${escCard(key)} · ${escCard(meta)}</p>
+      ${editLink(app,'我的头像与昵称')}<button class="ip-edit" onclick="window.KPOP_PHONE_OS.editIdentity('${app}',true)">备注与背景</button>
+      <button class="ip-edit" onclick="window.KPOP_PHONE_OS.removeActive('${app}')">删除会话</button>
+      ${renderRerollBar(app,'输入刷新提示词')}</details>
+      <div class="ip-thread" data-ip-img="${attr(person.wall)}">
+      ${(chat.messages||[]).map((msg,i)=>{
+        const speaker=msg.me?my:chat.isGroup?identity(db,app,msg.name||key):person;
+        const stamp=msg.time&&msg.time!==chat.messages[i-1]?.time?`<div class="ip-time">${escCard(msg.time)}</div>`:'';
+        return stamp+`<div class="ip-msg ${msg.me?'mine':''}">${avatar(speaker)}<div>${!msg.me&&chat.isGroup?'<small>'+escCard(speaker.nick)+'</small>':''}<div class="kp-msg-bub">${pictureText(msg.text)}</div></div></div>`;
+      }).join('')||'<div class="ip-time">开始聊天吧</div>'}</div>
+      <div class="ip-composer">
+      <details><summary>＋ 附件</summary>${['照片','语音消息','视频通话请求','实时位置定位',wx?'微信红包':'KakaoPay转账'].map(v=>`<button class="ip-edit" onclick="window.KPOP_PHONE_OS.openAttachmentModal('${app}','${v}')">${v}</button>`).join('')}</details>
+      <div><input id="${wx?'kp-wx-msg-inp':'kp-kt-msg-inp'}" class="kp-input" placeholder="发消息" onkeydown="if(event.key==='Enter'&&!event.isComposing)window.KPOP_PHONE_OS.${send}(false)">
+      <button class="kp-btn" onclick="window.KPOP_PHONE_OS.${send}(false)">发送</button><button class="kp-btn sec" onclick="window.KPOP_PHONE_OS.${send}(true)">秒回</button></div></div></div>`;
+  }
+
+
   function renderForumPostsHTML(appId, list, emptyHint) {
     if (!list || list.length === 0) {
       return `<div style="padding:36px 16px;text-align:center;color:var(--kp-txt2);font-size:12px;">
@@ -2461,24 +2722,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
       </div>`;
     }
 
-    return `<div style="padding:6px 0 14px;">
-      <div style="padding:4px 14px 2px;font-size:10.5px;font-weight:800;color:var(--kp-txt2);">💡 点击下方标题查看正文与评论（共 ${list.length} 篇，可上下滑动）</div>
-      ${list.map((p, idx) => {
-        const repList = Array.isArray(p.replies) ? p.replies : [];
-        return `<div class="kp-post-card" data-post="${idx}" onclick="window.KPOP_PHONE_OS.openPostDetail(${idx})">
-          <div class="kp-post-head">
-            <div class="kp-post-title">
-              ${p.hot ? `<span class="kp-badge hot">${p.badge || 'HOT'}</span>` : (p.badge ? `<span class="kp-badge">${p.badge}</span>` : '')}
-              ${bilingual(p.title || '热门讨论')}
-            </div>
-            <div style="font-size:10.5px;color:var(--kp-txt2);text-align:right;white-space:nowrap;">
-              ${p.views ? `<span>${p.views}</span><br>` : ''}
-              <span style="color:var(--kp-acc);font-weight:800;">💬 ${repList.length || p.comments_count || 0} ▶</span>
-            </div>
-          </div>
-        </div>`;
-      }).join('')}
-    </div>`;
+    return nativeFeed(appId,list);
   }
 
   // Render 1-Row-Per-Contact Chat Software View (for BOTH KakaoTalk and WeChat!)
@@ -2487,9 +2731,9 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
     const chatMap = isWx ? (db.wechatChats || {}) : (db.kakaoChats || {});
     const activeTarget = isWx ? db.activeWechatTarget : db.activeKakaoTarget;
     const keys = Object.keys(chatMap);
-    const themeBg = isWx ? '#07C160' : '#FAE100';
-    const themeTxt = isWx ? '#ffffff' : '#191919';
-    const appTitle = isWx ? '🟢 微信 (WeChat)' : '💛 KakaoTalk';
+    const themeBg = isWx ? 'var(--kp-sub)' : '#FAE100';
+    const themeTxt = isWx ? 'var(--kp-txt)' : '#191919';
+    const appTitle = isWx ? '微信' : 'KakaoTalk';
     const nationNote = isWx ? '国内家人 / 内娱人脉 / 绿卡好友' : '韩国爱豆 / 队友 / 韩国公司人脉';
 
     // If WeChat Moments tab is active
@@ -2510,42 +2754,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
       const curChat = chatMap[activeTarget];
       curChat.unreadCount = 0;
       saveDB(db);
-      const inpId = isWx ? 'kp-wx-msg-inp' : 'kp-kt-msg-inp';
-      const sendFn = isWx ? 'sendWechatMsg' : 'sendKakaoMsg';
-      return `
-        <div class="kp-app-topbar" style="background:${themeBg};color:${themeTxt};">
-          <div class="kp-back-btn" style="color:${themeTxt};" onclick="window.KPOP_PHONE_OS.exitChatRoom('${appType}')">◀ 消息列表</div>
-          <div style="text-align:center;max-width:58%;">
-            <div style="font-size:13px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${curChat.isGroup ? '👥 ' : ''}${curChat.name}</div>
-            <div style="font-size:9.5px;opacity:0.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${(!curChat.isGroup && curChat.affection && curChat.affection !== '群聊') ? curChat.affection + ' · ' : ''}${curChat.isGroup ? (curChat.members ? '群成员: ' + curChat.members : '群聊会话') : (curChat.sign || curChat.role || '在线')}</div>
-          </div>
-          <button class="kp-btn sec" style="padding:3px 8px;font-size:10px;" onclick="window.KPOP_PHONE_OS.deleteContact('${appType}', '${curChat.name.replace(/'/g, "\\'")}')">删除</button>
-        </div>
-        ${renderRerollBar(appType, `🎲 重Roll与【${curChat.name}】的对话...`)}
-        <div style="padding:8px 10px;background:var(--kp-sub);border-bottom:1px solid var(--kp-border);display:flex;flex-direction:column;gap:6px;">
-          <div style="display:flex;gap:4px;overflow-x:auto;">
-            <span class="kp-trend-tag" onclick="window.KPOP_PHONE_OS.openAttachmentModal('${appType}','📸 私密照片/自拍')">📸照片</span>
-            <span class="kp-trend-tag" onclick="window.KPOP_PHONE_OS.openAttachmentModal('${appType}','🎙️ 语音消息')">🎙️语音</span>
-            <span class="kp-trend-tag" onclick="window.KPOP_PHONE_OS.openAttachmentModal('${appType}','📹 视频通话请求')">📹视频通话</span>
-            <span class="kp-trend-tag" onclick="window.KPOP_PHONE_OS.openAttachmentModal('${appType}','📍 实时位置定位')">📍定位</span>
-            <span class="kp-trend-tag" onclick="window.KPOP_PHONE_OS.openAttachmentModal('${appType}','${isWx ? '🧧 微信红包' : '💸 KakaoPay转账'}')">${isWx ? '🧧红包' : '💸转账'}</span>
-          </div>
-          <div style="display:flex;gap:6px;">
-            <input class="kp-input" id="${inpId}" placeholder="给 ${curChat.name} 发消息..." onkeydown="if(event.key==='Enter')window.KPOP_PHONE_OS.${sendFn}(false)" />
-            <button class="kp-btn" onclick="window.KPOP_PHONE_OS.${sendFn}(false)">📥 发给GM</button>
-            <button class="kp-btn sec" onclick="window.KPOP_PHONE_OS.${sendFn}(true)">⚡ 秒回</button>
-          </div>
-        </div>
-        <div class="kp-chat-room ${isWx ? 'wx-room' : ''}">
-          ${(curChat.messages || []).length === 0 ? `<div class="kp-sys-pill">已建立与 ${curChat.name} 的聊天，在上方发送第一条消息吧</div>` : curChat.messages.map(m => `
-            <div class="kp-msg ${m.me ? ('me ' + (isWx ? 'wx-me' : '')) : ''}">
-              ${m.me ? '' : `<div class="kp-msg-sender">${m.name}</div>`}
-              <div class="kp-msg-bub">${pictureText(m.text)}</div>
-              ${m.time ? `<div style="font-size:9px;opacity:0.65;margin-top:2px;">${m.time}</div>` : ''}
-            </div>
-          `).join('')}
-        </div>
-      `;
+      return roomView(appType,db,curChat,activeTarget);
     }
 
     // Level 1: 1-Row-Per-Contact Normal Chat List View (一排一排的聊天列表)
@@ -2561,6 +2770,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
           <button class="kp-btn" style="background:rgba(0,0,0,0.55);color:#fff;padding:4px 8px;font-size:10px;" onclick="window.KPOP_PHONE_OS.openCreateGroupModal('${appType}')">👥拉群</button>
         </div>
       </div>
+      ${myCard(db,appType)}
       ${isWx ? `
         <div style="padding:8px 14px;background:var(--kp-sub);border-bottom:1px solid var(--kp-border);display:flex;justify-content:space-between;align-items:center;">
           <span style="font-size:11.5px;font-weight:800;color:var(--kp-txt2);">💬 微信消息列表 (${keys.length})</span>
@@ -2593,12 +2803,12 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
               : 'background:linear-gradient(135deg,#fef08a,#facc15);color:#713f12;';
             return `<div class="kp-contact-row" onclick="window.KPOP_PHONE_OS.enterChatRoom('${appType}', '${k.replace(/'/g, "\\'")}')">
               <div class="kp-avatar" style="${avatarStyle}">
-                <span>${avatarChar}</span>
+                ${avatar(identity(db,appType,k))}
                 ${c.unreadCount > 0 ? `<span class="kp-app-badge">${c.unreadCount}</span>` : ''}
               </div>
               <div class="kp-contact-main">
                 <div class="kp-contact-name">
-                  <span>${c.name}</span>
+                  <span>${escCard(identity(db,appType,k).nick)}</span>
                   ${c.role ? `<span class="kp-role-tag">${c.role}</span>` : ''}
                 </div>
                 <div class="kp-contact-last">${lastMsg}</div>
@@ -2739,6 +2949,9 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
     const confiscated=st.enableConfiscationLock && db.phoneLocked && currentView!=='settings';
     if(st.skyUI==='off' && skyPages.includes(currentView))currentView='home';
     if(!available(currentView,db.statsSummary.time))currentView='home';
+    const themed=Object.hasOwn(nativeStyles,currentView)||catalog(db).some(a=>a.checkable&&a.id===currentView);
+    bodyEl.setAttribute('data-ip-app',!confiscated&&themed?currentView:'');
+    bodyEl.style.setProperty('--ip-brand',brand(currentView,db)[0]);
     const shell=!confiscated&&st.skyUI!=='off'&&skyPages.includes(currentView);
     if(dev)skyStyle(dev,st,shell);
     bodyEl.ontouchstart=bodyEl.ontouchend=null;
@@ -3010,16 +3223,16 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
         <div class="kp-app-topbar" style="background:var(--kp-head);color:#fff;">
           <div class="kp-back-btn" style="color:#fff;" onclick="window.KPOP_PHONE_OS.openApp('home')">◀ 桌面</div>
           <div style="font-size:13px;font-weight:900;">🔄 刷新中心与舆论风向</div>
-          <span style="font-size:10.5px;">已选 ${(db.checkedApps||[]).length} 个</span>
+          <span style="font-size:10.5px;">已选 ${selectedNow(db).length} 个</span>
         </div>
         <div style="padding:14px;">
           ${feedPanel(db)}
           <div class="kp-post-card" style="margin:0 0 12px;padding:13px;">
             <div style="font-size:12.5px;font-weight:900;color:var(--kp-acc);margin-bottom:8px;">
               <button class="kp-btn" onclick="window.KPOP_PHONE_OS.changeSync()">剧情同步 · ${db.sync?'已开启':'已关闭'}</button>
-              <p>各平台仅保留最近一轮帖子，收藏不受影响。公开平台按勾选顺序取前 N 个</p>
+              <p>各平台仅保留最近一轮帖子，收藏不受影响。仅正文同步按等级取前 N 个普通平台，独立刷新不受限</p>
               ${['C','B','A','S'].map((x,i)=>`<button class="kp-btn ${x===db.level?'':'sec'}" onclick="window.KPOP_PHONE_OS.changeSync('${x}')">${x} · ${i+1}</button>`).join(' ')}
-              <p>本次刷新 · ${chosen(db).join(' / ')||'未选择'}</p>
+              <p>正文同步 · ${chosen(db).join(' / ')||'未选择'}</p>
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:7px;margin-bottom:12px;">
               ${catalog(db).filter(a => a.checkable).map(app => {
@@ -3034,7 +3247,8 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
               ${TREND_TAGS.map(t => `<span class="kp-trend-tag ${db.selectedTrend === t ? 'on' : ''}" onclick="window.KPOP_PHONE_OS.selectTrend('${t}')">#${t}</span>`).join('')}
             </div>
             <div style="display:flex;flex-direction:column;gap:8px;">
-              <button class="kp-btn" style="padding:10px;font-size:12.5px;" onclick="window.KPOP_PHONE_OS.refreshCheckedAppsNow()">⚡ 刷新所选 · 预计 ${requestGroups(chosen(db)).length} 次 API 调用</button>
+              ${quantityPanel(db)}
+              <button class="kp-btn" style="padding:10px;font-size:12.5px;" onclick="window.KPOP_PHONE_OS.refreshCheckedAppsNow()">⚡ 刷新所选 · 预计 ${selectedNow(db).length} 次 API 调用</button>
               <button class="kp-btn sec" style="padding:9px;font-size:12px;" onclick="window.KPOP_PHONE_OS.openInjectionPreviewModal()">👁️ 预览并将勾选指令注入下一轮正文</button>
             </div>
           </div>
@@ -3096,13 +3310,8 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
       const isPriv = db.insAccountMode === 'private';
       const insKey=isPriv?'privateIns':'ins';
       bodyEl.innerHTML = `
-        <div class="kp-app-topbar" style="background:var(--kp-head);color:#fff;">
-          <div class="kp-back-btn" style="color:#fff;" onclick="window.KPOP_PHONE_OS.openApp('home')">◀ 桌面</div>
-          <div style="font-size:13px;font-weight:900;">📸 ${isPriv ? '🔒 Instagram 小号' : 'Instagram'}</div>
-          <button class="kp-btn" style="padding:3px 8px;font-size:10px;background:rgba(0,0,0,0.4);" onclick="window.KPOP_PHONE_OS.toggleInsMode()">
-            🔄 切${isPriv ? '公开大号' : '秘密小号'}
-          </button>
-        </div>
+        ${nativeHeader('ins',db)}
+        ${myCard(db,insKey)}
         ${renderPlatformProfileBanner(insKey,db)}
         <div ${db.storyProfile?.accounts?.[insKey]?.opened?'':'hidden'} style="padding:10px 12px;background:var(--kp-sub);border-bottom:1px solid var(--kp-border);">
           <div style="display:flex;gap:5px;flex-wrap:wrap;">
@@ -3129,7 +3338,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
           <div style="font-size:13px;font-weight:900;">🫧 Dear.U Bubble & 📟 UFO短信</div>
           <span style="font-size:10.5px;">消息广场</span>
         </div>
-        ${renderPlatformProfileBanner('bubble',db)}
+        ${myCard(db,'bubble')}${renderPlatformProfileBanner('bubble',db)}
         <div style="padding:9px 12px;background:var(--kp-sub);display:${db.storyProfile?.accounts?.bubble?.opened?'flex':'none'};gap:6px;align-items:center;">
           <select class="kp-input" id="kp-bub-style" style="width:auto;flex:0 0 auto;">
             <option value="甜美撒娇营业">🥰 甜美撒娇</option>
@@ -3158,7 +3367,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
           <button class="kp-btn" onclick="window.KPOP_PHONE_OS.startDanceChallenge()">💃 发起Challenge</button>
           <button class="kp-btn sec" onclick="window.KPOP_PHONE_OS.openLiveStreamModal()">🔴 开启直播/签售</button>
         </div>
-        ${renderRerollBar('melon', '🎲 重Roll音源与直拍数据...')}
+        ${myCard(db,'melon')}${renderRerollBar('melon', '🎲 重Roll音源与直拍数据...')}
         ${renderForumPostsHTML('melon', db.forums.melon, '暂无回归音源与直拍数据，可点击上方刷新或发起舞蹈Challenge！')}
       `;
     }
@@ -3194,7 +3403,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
           <button class="kp-btn" style="background:rgba(255,255,255,0.25);padding:3px 9px;" onclick="window.KPOP_PHONE_OS.saveSettingsFromUI()">💾 保存</button>
         </div>
         <div style="padding:12px;display:flex;flex-direction:column;gap:10px;font-size:12px;">
-          ${lifeOptions(db)}${skySettings(st)}
+          ${accountPanel(db)}${lifeOptions(db)}${skySettings(st)}
           <!-- Theme & Custom CSS Card -->
           <div class="kp-post-card" style="margin:0;padding:12px;display:flex;flex-direction:column;gap:8px;">
             <div style="font-weight:900;color:var(--kp-acc);">🎨 界面主题预设 & 自定义 CSS</div>
@@ -3291,11 +3500,8 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
           </div>`
         : '';
       bodyEl.innerHTML = `
-        <div class="kp-app-topbar" style="background:${appMeta.color};color:${appMeta.textColor};">
-          <div class="kp-back-btn" style="color:${appMeta.textColor};" onclick="window.KPOP_PHONE_OS.openApp('home')">◀ 桌面</div>
-          <div style="font-size:13px;font-weight:900;">${appMeta.icon} ${appMeta.name}</div>
-          <span style="font-size:11px;">(${(db.forums[currentView] || []).length}帖)</span>
-        </div>
+        ${nativeHeader(currentView,db)}
+        ${myCard(db,currentView)}
         ${renderPlatformProfileBanner(currentView, db)}
         ${hsBar}
         <input type="search" id="kp-search" class="kp-input" placeholder="搜索当前平台的标题、正文与评论">
@@ -3307,6 +3513,9 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
     if(['bubble','melon','ins'].includes(currentView)&&db.unread[currentView]){
       db.unread[currentView]=0;saveDB(db);updateFloatingBadge(db);
     }
+    hydrate(bodyEl);
+    const thread=bodyEl.querySelector('.ip-thread');
+    if(thread)thread.scrollTop=thread.scrollHeight;
     const search=bodyEl.querySelector('#kp-search');
     if(search) search.oninput=()=>{
       const q=search.value.trim().toLowerCase();
@@ -3389,8 +3598,8 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
       if(body)body.scrollTop=0;
     }catch(error){
       currentView='home';
-      console.error('[Idol Phone 0.13.0] secret_forest',error);
-      const msg='秘密森林 0.13.0 · '+String(error?.message||error).slice(0,110);
+      console.error('[Idol Phone 0.14.0] secret_forest',error);
+      const msg='秘密森林 0.14.0 · '+String(error?.message||error).slice(0,110);
       const status=HOST_DOC.getElementById('idol-status');
       if(status)status.textContent=msg;
       showToast(msg);
@@ -3499,7 +3708,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
   }
 
   window.KPOP_PHONE_OS = HOST_WIN.KPOP_PHONE_OS = {
-    _initialized: true, runtimeVersion:"0.13.0",configurePhone, openForest,
+    _initialized: true, runtimeVersion:"0.14.0",configurePhone, openForest,
     mountDOM,
     openPhone,
     closePhone,
@@ -3509,6 +3718,11 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
     confirmInPhoneModal,
     openInjectionPreviewModal,
     executeEditedInjection,
+    editIdentity,pickPhoto,
+    removeActive(app){
+      const db=loadDB();
+      this.deleteContact(app,app==='wechat'?db.activeWechatTarget:db.activeKakaoTarget);
+    },
     openApp(appId) {
       if(skyPages.includes(appId)){
         currentView=appId;openedPostIndex=null;
@@ -3677,30 +3891,46 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
       saveDB(db);
       renderPhoneView();
     },
-    async refreshCheckedAppsNow() {
-      if (flight||isGeneratingAPI) { showToast('⏳ 正在调用API生成中，请稍候...'); return; }
-      const db = loadDB();
-      const targets = chosen(db);
-      try {
-        busy(true);
-        showToast('⚡ 正在调用API生成选中平台...');
-        const res={addedMsgs:0,addedPosts:0};
-        const scope=getChatScopeId();
-        const groups=requestGroups(targets);
-        if(!targets.length)throw Error('请先选择平台');
-        for(const group of groups.filter(x=>x.length)){
-          if(scope!==getChatScopeId())throw Error('已切换聊天，停止刷新');
-          const batch=await callPhoneAPI(group,'',null);
-          res.addedMsgs+=batch.addedMsgs;res.addedPosts+=batch.addedPosts;
-        }
-        renderPhoneView();
-        showToast(`✅ 刷新完成！新增 ${res.addedMsgs} 条消息、${res.addedPosts} 个帖子（已去重）`);
-      } catch (e) {
-        showToast('❌ API生成失败: ' + e.message);
-      } finally {
-        busy(false);
-      }
+
+    quantity(id,value){
+      const db=loadDB();
+      if(!['posts','comments','moments',...selectedNow(db)].includes(id))return;
+      (db.refreshConfig??={})[id]=limit(value,0,40,0);saveDB(db);
     },
+    async refreshCheckedAppsNow(retry=''){
+      if(flight||isGeneratingAPI)return showToast('正在生成，请稍候');
+      const scope=getChatScopeId(),ticket=epoch,db=loadDB();
+      const targets=selectedNow(db).filter(id=>!retry||(retry==='failed'?db.refreshReport?.[id]?.failed:id===retry));
+      if(!targets.length)return showToast('没有可刷新的勾选栏目');
+      const plans=targets.map(id=>manualPlan(db,id));
+      const names=new Map(catalog(db).map(a=>[a.id,a.name]));
+      const valid=()=>active&&scope===getChatScopeId()&&epoch===ticket;
+      let failed=0;
+      try{
+        busy(true);
+        for(const [i,plan] of plans.entries()){
+          if(!valid())return;
+          const id=plan.id;
+          const indicator=HOST_DOC.getElementById('ip-busy');
+          if(indicator)indicator.textContent=`${i+1}/${targets.length} · ${names.get(id)} 更新中`;
+          let report;
+          try{
+            const result=await callPhoneAPI([id],'',null,null,plan);
+            report={text:'完成 '+(result.addedMsgs+result.addedPosts+result.addedWorks)+unitFor(id)};
+          }catch(e){
+            failed++;
+            report={failed:true,text:'未完成 · '+(/^(实际 |每帖需要|部分帖子)/.test(e.message)?e.message:'检查连接或模型输出')};
+          }
+          if(!valid())return;
+          const now=loadDB();
+          (now.refreshReport??={})[id]=report;
+          saveDB(now);
+          if(currentView==='refresh_center')renderPhoneView();
+        }
+        showToast(`已完成 ${targets.length-failed}/${targets.length} 栏${failed?'，未完成的可单独补刷':''}`);
+      }finally{busy(false)}
+    },
+
     async triggerAppReroll(appId, injectToGM, append=false) {
       const inp = HOST_DOC.getElementById('kp-reroll-inp-' + appId);
       const promptVal = inp ? plain(inp.value.trim()) : '';
@@ -3713,7 +3943,10 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
       try {
         busy(true);
         showToast(`🎲 正在更新 [${appId}]...`);
-        await callPhoneAPI([appId], promptVal, append?null:appId);
+        const db=loadDB();
+        const plan=manualPlan(db,appId,appId==='wechat'&&db.wechatTab==='moments');
+        await callPhoneAPI([appId], promptVal, append?null:appId,null,plan);
+        if(db.refreshReport?.[appId]&&!plan.moments){delete db.refreshReport[appId];saveDB(db)}
         renderPhoneView();
         showToast(`✅ [${appId}] 更新完成！`);
       } catch (e) {
@@ -3949,7 +4182,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
           const db = loadDB();
           if (!Array.isArray(db.wechatMoments)) db.wechatMoments = [];
           db.wechatMoments.unshift({
-            id: 'wxm_my_' + Date.now(), hot: true, badge: '我的朋友圈',
+            ownerKey:'wechat',id: 'wxm_my_' + Date.now(), hot: true, badge: '我的朋友圈',
             title: `[我发的朋友圈] ${txt.slice(0, 24)}`, views: '刚刚',
             comments_count: '等待点赞评论', body: txt, replies: []
           });
@@ -4152,7 +4385,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
       const isPriv = db.insAccountMode === 'private';
       const accLabel = isPriv ? 'Instagram 私密小号' : 'Instagram 个人账号';
       db.forums.ins.unshift({
-        id: 'p_myins_' + Date.now(), hot: true, badge: isPriv ? '🔒裏垢小号' : tag,
+        ownerKey:isPriv?'privateIns':'ins',id: 'p_myins_' + Date.now(), hot: true, badge: isPriv ? '🔒裏垢小号' : tag,
         title: `[我发布的Ins] ${tag}`, views: '刚刚发布', comments_count: '等待评论...',
         body: content, replies: ['（已加入待注入队列，推进剧情或点上方【⚡ 调API刷】即可看到粉丝与男爱豆评论）']
       });

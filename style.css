@@ -360,3 +360,90 @@
 #ip-busy:before{content:'✦';color:var(--kp-acc);animation:ip-life-breathe 1s ease-in-out infinite alternate}
 @keyframes ip-life-breathe{to{opacity:.3;transform:scale(.7)}}
 @media(prefers-reduced-motion:reduce){#ip-busy:before{animation:none}}
+
+/* 0.14 · Social surfaces */
+#kp-device-root .ip-plan{display:grid;gap:10px;padding:12px;margin:8px 0;min-width:0;line-height:1.6;border-radius:15px;background:var(--kp-sub);font-size:13px;color:var(--kp-txt)}
+#kp-device-root details.ip-plan:not([open])>:not(summary){display:none}
+#kp-device-root .ip-plan :is(summary,label,.ip-result){display:flex;align-items:center;justify-content:space-between;gap:6px;overflow-wrap:anywhere}
+#kp-device-root .ip-plan summary{cursor:pointer;font-weight:700}
+#kp-device-root .ip-plan summary:after{content:'⌄'}
+#kp-device-root .ip-plan :is(input,select){margin:0;max-width:68%;min-width:0}
+#kp-device-root .ip-plan select{width:108px}
+#kp-device-root .ip-plan small{color:var(--kp-txt2);font-size:12px}
+#kp-device-root .ip-plan button{white-space:normal;overflow-wrap:anywhere;max-width:68%}
+#kp-device-root .ip-preview,#kp-device-root .ip-card,#kp-device-root .ip-avatar,#kp-device-root .ip-thread{background-size:cover;background-position:center}
+#kp-device-root .ip-preview{height:106px;border-radius:14px;display:grid;place-items:center;background-color:var(--kp-card)}
+#kp-device-root .ip-preview .ip-avatar{width:72px;height:72px;border:2px solid white}
+#kp-device-root .ip-avatar{display:inline-grid;place-items:center;vertical-align:middle;flex:none;width:38px;height:38px;line-height:1;border-radius:50%;background-color:#b4d8ff;color:#264365;font-weight:700;font-size:16px;overflow:hidden}
+#kp-device-root .ip-avatar.ip-has-image{color:transparent;text-shadow:none}
+#kp-device-root .ip-card,#kp-device-root .ip-by{display:flex;align-items:center;gap:10px;padding:12px;min-width:0;overflow-wrap:anywhere;text-align:left}
+#kp-device-root .ip-by{padding:4px 0 9px;font-size:13px}
+#kp-device-root .ip-card{font-size:14px;background-color:var(--kp-card);border-bottom:1px solid var(--kp-border)}
+#kp-device-root .ip-card.ip-has-image{min-height:94px;color:white;box-shadow:inset 0 0 0 999px #101d376e}
+#kp-device-root .ip-card small{display:block;line-height:1.45;font-size:12px}
+#kp-device-root .ip-card .ip-edit,#kp-device-root .ip-by small{margin-left:auto;flex-shrink:0;max-width:35%;font-size:11px}
+#kp-device-root .ip-edit,#kp-device-root .ip-top button{padding:6px 9px;min-height:33px;font-size:12px;font-weight:600;background:var(--kp-sub);color:var(--kp-txt);border:0;border-radius:15px;box-shadow:none;cursor:pointer}
+#kp-device-root [data-ip-app]:not([data-ip-app=""]){--kp-bg:#f5f5f5;--kp-txt:#202124;--kp-txt2:#686971;--kp-card:#fff;--kp-border:#ededed;--kp-sub:#f2f3f5;--kp-head:var(--ip-brand);--kp-btn-bg:var(--ip-brand);font-family:system-ui,sans-serif;text-shadow:none;line-height:1.5;color:var(--kp-txt)}
+#kp-device-root.dark [data-ip-app]:not([data-ip-app=""]){--kp-bg:#111216;--kp-txt:#f0f0f3;--kp-txt2:#afb3c0;--kp-card:#1d1e22;--kp-border:#303139;--kp-sub:#292b31}
+#kp-device-root .ip-top{display:flex;position:sticky;top:0;align-items:center;justify-content:space-between;gap:5px;z-index:3;background:var(--kp-card);padding:7px 9px;font-size:17px;border-bottom:1px solid var(--kp-border)}
+#kp-device-root .ip-top b{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-width:57%}
+#kp-device-root .ip-top button{background:none;color:inherit;white-space:nowrap}
+#kp-device-root .ip-disclosure,#kp-device-root .ip-tools{background:var(--kp-card);color:var(--kp-txt2);font-size:12px;cursor:pointer}
+#kp-device-root :is(.ip-disclosure,.ip-tools) summary{padding:8px 14px}
+#kp-device-root .ip-feed{display:block;text-align:left;overflow-wrap:anywhere;font-size:15px;line-height:1.55}
+#kp-device-root .ip-feed article{display:block;margin:0 0 7px;padding:13px 15px;background:var(--kp-card);cursor:pointer;break-inside:avoid;min-width:0}
+#kp-device-root .ip-feed article[hidden]{display:none}
+#kp-device-root .ip-feed :is(small,footer){font-size:12px;color:var(--kp-txt2)}
+#kp-device-root .ip-feed footer{margin-top:10px;border-top:1px solid var(--kp-border);padding-top:8px;text-align:right}
+#kp-device-root .ip-feed .ip-copy{white-space:pre-wrap;max-height:360px;overflow:hidden;margin:6px 0}
+#kp-device-root .ip-feed .kp-photo{box-sizing:border-box;width:100%;padding:30px 11px 12px;overflow-wrap:anywhere;line-height:1.6}
+#kp-device-root .ip-feed.board article{margin:0;border-bottom:1px solid var(--kp-border);padding:10px 12px;font-size:14px}
+#kp-device-root .ip-feed.board :is(footer,small){display:inline;color:var(--ip-brand);padding:0 5px;border:0}
+#kp-device-root.dark .ip-feed.board :is(footer,small){color:#9fcaff}
+#kp-device-root .ip-feed.water{columns:2;column-gap:7px;padding:7px;font-size:13px}
+#kp-device-root .ip-feed.water article{border-radius:9px;padding:0 8px 8px;overflow:hidden}
+#kp-device-root .ip-feed.water .ip-copy{margin:0 -8px 9px;background:var(--kp-sub);min-height:90px;max-height:245px}
+#kp-device-root .ip-feed.water .kp-photo{margin:0;border-radius:0;min-height:160px}
+#kp-device-root .ip-feed.water .ip-by{gap:4px;font-size:11px;padding:8px 0 0}
+#kp-device-root .ip-feed.water .ip-avatar{width:22px;height:22px;font-size:12px}
+#kp-device-root .ip-feed.water footer{margin:4px 0 0;padding-top:4px}
+#kp-device-root .ip-feed.video .kp-photo{aspect-ratio:16/9;min-height:128px}
+#kp-device-root [data-ip-app="bilibili"] .ip-top,#kp-device-root [data-ip-app="youtube"] .ip-top b,#kp-device-root [data-ip-app="twitter"] .ip-top b{color:var(--ip-brand)}
+#kp-device-root.dark [data-ip-app="twitter"] .ip-top b{color:white}
+#kp-device-root [data-ip-app="reddit"] .ip-feed article{display:grid;grid-template-columns:40px minmax(0,1fr);gap:6px}
+#kp-device-root [data-ip-app="reddit"] aside{font-size:11px;text-align:center;color:#fb642c}
+#kp-device-root [data-ip-app="ins"] .ip-top b{font:bold italic 22px Georgia,serif}
+#kp-device-root [data-ip-app="ins"] .ip-by .ip-avatar{border:2px solid var(--kp-card);outline:2px solid #eb5195}
+#kp-device-root [data-ip-app="ins"] .ip-feed .kp-photo{min-height:245px;border-radius:0}
+#kp-device-root [data-ip-app="ins"] .ip-feed .ip-copy{margin:0 -15px 9px;padding:0 15px}
+#kp-device-root [data-ip-app="weibo"] .ip-by b{color:#e27824}
+#kp-device-root [data-ip-app="weibo"] .ip-feed strong{font-weight:500}
+#kp-device-root :is([data-ip-app="weibo"],[data-ip-app="xhs"]) .ip-top b{border-bottom:3px solid var(--ip-brand)}
+#kp-device-root [data-ip-app="bubble"] .kp-app-topbar{background:#a579cb!important}
+#kp-device-root [data-ip-app="bubble"] .ip-feed article{border-radius:22px 22px 22px 3px;margin:12px;background:var(--kp-card)}
+#kp-device-root [data-ip-app="secret_forest"]{--kp-bg:#101d25;--kp-txt:#e2fff6;--kp-sub:#203535;--kp-card:#1d2d33;--kp-txt2:#b5dcd5}
+#kp-device-root [data-ip-app="secret_forest"] .kp-chat-room{background:#13292a}
+#kp-device-root .ip-chat{display:flex;height:100%;min-height:260px;flex-direction:column}
+#kp-device-root .ip-chat>:not(.ip-thread){flex:none}
+#kp-device-root .ip-chat .ip-tools[open]{max-height:36%;overflow:auto;padding:0 9px}
+#kp-device-root .ip-thread{flex:1;overflow:auto;min-height:95px;padding:12px;background-color:#b2c7d9;overscroll-behavior:contain}
+#kp-device-root [data-ip-app="wechat"] .ip-thread{background-color:#ededed}
+#kp-device-root.dark .ip-thread,#kp-device-root.dark [data-ip-app="wechat"] .ip-thread{background-color:#141618}
+#kp-device-root [data-ip-app="wechat"] .ip-avatar{border-radius:6px}
+#kp-device-root [data-ip-app="kakao"] .kp-btn:not(.sec){color:#151515}
+#kp-device-root .ip-msg{display:flex;gap:10px;align-items:flex-start;margin-bottom:14px;text-align:left}
+#kp-device-root .ip-msg>div{max-width:73%;min-width:0}
+#kp-device-root .ip-msg.mine{flex-direction:row-reverse}
+#kp-device-root .ip-msg .kp-msg-bub{position:relative;margin:0;padding:10px 12px;border-radius:8px;background:var(--kp-card);font-size:15px;color:var(--kp-txt);overflow-wrap:anywhere;line-height:1.5}
+#kp-device-root .ip-msg.mine .kp-msg-bub{background:#ffe441;color:#161616}
+#kp-device-root [data-ip-app="wechat"] .mine .kp-msg-bub{background:#95ec69}
+#kp-device-root .ip-msg .kp-msg-bub:before{content:'';position:absolute;left:-4px;top:14px;width:9px;height:9px;transform:rotate(45deg);background:inherit}
+#kp-device-root .ip-msg.mine .kp-msg-bub:before{left:auto;right:-4px}
+#kp-device-root .ip-time{text-align:center;margin:6px 0 12px;font-size:12px;color:var(--kp-txt2)}
+#kp-device-root .ip-has-image :is(.ip-time,small){background:#17263899;color:white;padding:3px;border-radius:6px}
+#kp-device-root .ip-composer{background:var(--kp-sub);padding:5px 9px}
+#kp-device-root .ip-composer summary{font-size:13px;cursor:pointer}
+#kp-device-root .ip-composer>div{display:flex;align-items:center;gap:5px}
+#kp-device-root .ip-composer input{flex:1;min-width:0;background:var(--kp-card)}
+#kp-device-root .ip-composer button{padding:8px 9px;white-space:nowrap}
+
