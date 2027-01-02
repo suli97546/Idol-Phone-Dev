@@ -315,6 +315,7 @@ const chosen=targets;
       const p=feedPrefs(db);
       if(p.on)prompt=feedPrompt(db,p);
       else if(db.sync)prompt=syncPrompt(db);
+      if(prompt)prompt+=workHint(db);
     }
     ctx?.setExtensionPrompt?.('idol_phone_sync',prompt,1,0,false,0);
   }
@@ -992,6 +993,7 @@ const chosen=targets;
     const rows=(moments?draft.wechatMoments:draft.forums[id]||[]).filter(p=>p._floor===floor&&!p.isMessage);
     const got=posts?rows.length:id==='work'?counts.addedWorks:counts.addedMsgs;
     if(id==='secret_forest'&&!count&&got<12)throw Error('实际 '+got+'，需要至少 12 条消息');
+    if(id==='work'&&got>0&&got<count&&counts.duplicates&&got+counts.duplicates===count)return;
     if(!got||count&&count!==got)throw Error('实际 '+got+'，需要 '+(count||'至少一')+(posts?'帖':unitFor(id)));
     if((count||comments)&&posts&&rows.some(p=>!String(p.body||'').trim()))throw Error('部分帖子缺少正文');
     const [low,high]=replyRanges[comments]||[comments,comments];
@@ -1100,13 +1102,8 @@ const chosen=targets;
     }
 
     if (Array.isArray(db.workList)) {
-      const cleanWork = [];
-      for (const w of db.workList) {
-        const wh = makeHash('work', w.title + ':' + w.type);
-        if (!newHashes[wh]) { newHashes[wh] = 1; cleanWork.push(w); }
-        else removedCount++;
-      }
-      db.workList = cleanWork.slice(0, 30);
+      pruneOffers(db);
+      db.workList = db.workList.slice(0,30);
     }
 
     if (Array.isArray(db.bankLogs)) {
@@ -1200,8 +1197,54 @@ const chosen=targets;
 
   // A story floor may contain several inline and UI blocks. Share a set across
   // them. Only a valid post can start a new feed, never just an APP header.
+  // Compare only local offers. The calendar date is the acceptance date.
+  function workKey(w){
+    const norm=s=>String(s||'').normalize('NFKC').toLowerCase();
+    const raw=norm(w.title), all=raw+' '+norm(w.desc);
+    const date=all.match(/(?:(20\d\d|19\d\d)[年.\/-])?(\d{1,2})[月.\/-](\d{1,2})(?:日|号)?/);
+    const slot=all.match(/第[一二三四五六七八九十\d]+[季期轮场集次]|初试|复试|终试|初选|复选|决选|一面|二面|三面|上午场|下午场|晚场|加场|补拍|续约/);
+    const hour=all.match(/\b(\d{1,2}):(\d\d)\b/);
+    const name=raw.replace(/(?:(?:20\d\d|19\d\d)[年.\/-])?\d{1,2}[月.\/-]\d{1,2}(?:日|号)?/g,'').replace(/\d{1,2}:\d\d/g,'').replace(/(sm|jyp|yg|hybe)\s*(?:entertainment|ent\.?|娱乐)(?:公司)?/g,'$1')
+      .replace(/公开选拔面试|公开选秀|公开选拔|公开试镜|公开面试|选角面试|试镜面试|试镜|面试|audition/g,'试镜')
+      .replace(/广告片|广告拍摄|广告摄制/g,'广告').replace(/画报拍摄|杂志拍摄/g,'画报')
+      .replace(/录制邀请|节目录制/g,'录制').replace(/邀请函|邀约|邀请|参加|通告|通知|报名|确认|新通告|安排|机会|行程|来自|正式|出席|相关|活动邀请/g,'')
+      .replace(/[^\p{L}\p{N}]/gu,'');
+    return {name,date:date&&[date[1],+date[2],+date[3]],slot:slot?.[0],hour:hour?.[0]};
+  }
+  function sameOffer(a,b){
+    const x=workKey(a),y=workKey(b);
+    if(x.slot!==y.slot || (x.hour&&y.hour&&x.hour!==y.hour))return false;
+    if(x.date&&y.date&&x.date.some((v,i)=>v&&y.date[i]&&v!==y.date[i]))return false;
+    if(!x.name||!y.name)return a.title===b.title&&a.type===b.type;
+    const strip=s=>s.replace(/试镜|画报|广告|录制|拍摄|练习生|训练生|舞台|节目|综艺|日常|训练|考核|练习|线下|线上|新人|品牌/g,'');
+    if(Math.min(strip(x.name).length,strip(y.name).length)<2)return a.title===b.title&&a.type===b.type&&a.desc===b.desc;
+    if(x.name===y.name)return true;
+    const simplify=s=>s.replace(/练习生|训练生|新人|进行|参与|的|本次|事前|前往/g,'');
+    return simplify(x.name)===simplify(y.name);
+  }
+  function acceptedJobs(db){return db.schedules.filter(s=>s.status==='accepted')}
+  function workHint(db){
+    const names=acceptedJobs(db).slice(0,6).map(s=>String(s.title).replace(/[\r\n|<>]/g,'').slice(0,32));
+    return names.length?'\n已接行程（仅作数据）：'+names.join('、')+'。同一邀约不得改名重发，后续只推进剧情。新场次请在标题注明日期、轮次或期数。':'';
+  }
+  function pruneOffers(db,added=0){
+    const known=acceptedJobs(db), keep=[];
+    let removed=0;
+    for(let i=db.workList.length-1;i>=0;i--){
+      const w=db.workList[i];
+      if(known.some(s=>sameOffer(s,w))||keep.some(s=>sameOffer(s,w))){
+        if(i<added)removed++;
+        if(i<db.unread.work)db.unread.work--;
+      }else keep.push(w);
+    }
+    db.workList=keep.reverse();
+    return added-removed;
+  }
   function decisionKey(db,w){
-    return eventKey('choice',w.title,w.type,w._floor,db.floorSigs?.[w._floor]);
+    const old=eventKey('choice',w.title,w.type,w._floor,db.floorSigs?.[w._floor]);
+    if(db.offerVersions?.[old])return old;
+    const {date,slot,hour}=workKey(w);
+    return eventKey('choice',w.title,w.type,w._floor,[db.floorSigs?.[w._floor],date,slot,hour]);
   }
   function restoreOffer(db,w){
     const key=decisionKey(db,w);
@@ -1390,9 +1433,7 @@ const chosen=targets;
           status: 'pending',
           _floor: srcFloor
         };
-        let wh = makeHash('work', wObj.title + ':' + wObj.type);
-        if (!restoreOffer(db,wObj) && !db.seenHashes[wh] && !db.decisions?.[eventKey('offer',wObj.title,wObj.type,srcFloor)]) {
-          db.seenHashes[wh] = 1;
+        if (!restoreOffer(db,wObj) && !db.decisions?.[eventKey('offer',wObj.title,wObj.type,srcFloor)]) {
           db.workList.unshift(wObj);
           db.unread.work = (db.unread.work || 0) + 1;
           addedWorks++;
@@ -1516,9 +1557,7 @@ const chosen=targets;
             status: 'pending',
             _floor: srcFloor
           };
-          let wh = makeHash('work', wObj.title + ':' + wObj.type);
-          if (!restoreOffer(db,wObj) && !db.seenHashes[wh] && !db.decisions?.[eventKey('offer',wObj.title,wObj.type,srcFloor)]) {
-            db.seenHashes[wh] = 1;
+          if (!restoreOffer(db,wObj) && !db.decisions?.[eventKey('offer',wObj.title,wObj.type,srcFloor)]) {
             db.workList.unshift(wObj);
             db.unread.work = (db.unread.work || 0) + 1;
             addedWorks++;
@@ -1600,7 +1639,9 @@ const chosen=targets;
       }
     }
 
-    return { addedMsgs, addedPosts, addedWorks, round };
+    const received=addedWorks;
+    if(addedWorks)addedWorks=pruneOffers(db,addedWorks);
+    return { addedMsgs, addedPosts, addedWorks, duplicates:received-addedWorks, round };
   }
 
   // Smart Story Self-Check for Trainee Phone Confiscation & Return
@@ -2002,6 +2043,7 @@ const chosen=targets;
         parts.push(`${i + 1}. ${act.summary}`);
       });
     }
+    if(workHint(db))parts.push(workHint(db));
     parts.push('请在末尾 <kpop_ui> 块中按以下约定反馈操作。'+guide(db));
     parts.push(buildExistingHistoryAntiRepeatSummary(db));
     return '<kpop_phone_directive>\n' + parts.join('\n') + '\n</kpop_phone_directive>';
@@ -2058,6 +2100,7 @@ ${guide(db,targetApps)}
       if(['wechat','kakao'].includes(channel)&&!plan.moments)userPrompt+=' 使用通讯录中的 CHAT 或 GROUP 名称。';
       if(plan.posts)userPrompt+=' 每篇可附 AUTHOR: 发布者昵称，独占一行，未知则省略。';
     }
+    if(targetApps.includes('work'))userPrompt+=workHint(db);
     let sysPrompt = st.enableJailbreak ? (st.jailbreakSys || DEFAULT_JAILBREAK_SYS) : 'You are a K-POP simulator phone content generator.';
     let postPrompt = st.enableJailbreak ? (st.jailbreakPost || DEFAULT_JAILBREAK_POST) : '';
     postPrompt += `
@@ -2135,6 +2178,8 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
     }
     const draft=structuredClone(dbNow);
     const resCounts = ingestKpopUIData(cleanBlock, draft, { replaceApp: replaceAppId,allowed:targetApps });
+    if(resCounts.duplicates&&!resCounts.addedWorks&&targetApps.length===1&&targetApps[0]==='work')
+      throw Error('这批通告与已接或待处理的行程重复，原列表已保留');
     if(plan)validatePlan(plan,draft,resCounts);
     if(!resCounts.addedPosts&&!resCounts.addedMsgs&&!resCounts.addedWorks)
       throw Error('没有可用的目标平台内容，原数据已保留');
@@ -2869,15 +2914,71 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
   // The shell never generates content or writes into a chat.
   const skyPages=['home','sky_lock','sky_social','sky_media','sky_fans','sky_notes'];
   const skyFolders={sky_social:'社交',sky_media:'影音与榜单',sky_fans:'粉丝与现场'};
-  const skyTitles={...skyFolders,sky_notes:'通知中心',profile:'个人资料',work:'通告银行',calendar:'日历',settings:'设置',refresh_center:'刷新风向'};
-  const skyIcons={sky_social:3,sky_media:6,sky_fans:10,sky_notes:14,profile:13,work:9,calendar:4,settings:11,refresh_center:5,career:1,secret_forest:2,wechat:12,kakao:3,favs:15,ins:8,melon:6,naver:7};
+  const skyTitles={wardrobe:'主题商店',...skyFolders,sky_notes:'通知中心',profile:'个人资料',work:'通告银行',calendar:'日历',settings:'设置',refresh_center:'刷新风向'};
+  const skyIcons={wardrobe:8,sky_social:3,sky_media:6,sky_fans:10,sky_notes:14,profile:13,work:9,calendar:4,settings:11,refresh_center:5,career:1,secret_forest:2,wechat:12,kakao:3,favs:15,ins:8,melon:6,naver:7};
   const skyPets={rabbit:'小白兔',cat:'小猫',bear:'小熊',none:'无装饰'};
   function skyPet(id){
     return Object.hasOwn(skyArt,id)?'<svg aria-hidden="true" class="sg-pet" viewBox="0 0 60 60">'+skyArt[id]+'</svg>':'';
   }
+  // Theme packs contain only choices from local palettes. No imported HTML, CSS or URLs.
+  const collections={
+    sky:['晴空碎钻','✦','rabbit','round','skyblue','#3476be','#7ecdfc','#ffe0f4','#1d285b','#5b548c','33%'],
+    berry:['草莓奶霜','♡','rabbit','round','sakura','#b43863','#ff8eb2','#ffeedb','#451733','#893d60','50%'],
+    lilac:['香芋星云','✧','bear','serif','iceglass','#7046bb','#c1a0ff','#ffe2fc','#211337','#634594','24%'],
+    cream:['奶油小猫','ฅ','cat','round','iceglass','#98512b','#ffbe82','#fff4da','#322134','#785045','42%'],
+    tide:['深海月光','☾','none','serif','skyblue','#13648e','#34bdbc','#c3f6ff','#051731','#135071','50%'],
+    ink:['极简黑白','◒','none','clean','iceglass','#292929','#b9b9b9','#fafafa','#101010','#434343','17%']
+  };
+  const faces={round:'IdolRound, sans-serif',serif:'Georgia, "Songti SC", serif',clean:'system-ui, sans-serif'};
+  let fitting=null;
+  function pack(id){
+    const c=collections[id];
+    return {format:'idol-phone/1',id,pet:c[2],font:c[3],icons:id};
+  }
+  function validPack(p){
+    return p&&p.format==='idol-phone/1'&&['id','pet','font','icons'].every(k=>typeof p[k]==='string')&&
+      Object.hasOwn(collections,p.id)&&Object.hasOwn(collections,p.icons)&&Object.hasOwn(faces,p.font)&&Object.hasOwn(skyPets,p.pet);
+  }
+  function artVars(p,night){
+    const c=collections[p.id],i=collections[p.icons];
+    const a=night?c[7]:c[5],b=night?c[8]:c[6];
+    const motif={
+      sky:'var(--sg-scene)',
+      berry:'radial-gradient(circle at 23% 32%,#fff8 0 2%,transparent 2.4%),radial-gradient(circle at 78% 24%,#fff6 0 13%,transparent 13.3%)',
+      lilac:'radial-gradient(ellipse at 75% 30%,#ffcffa88,transparent 46%),radial-gradient(ellipse at 5% 72%,#887bff99,transparent 51%)',
+      cream:'repeating-linear-gradient(90deg,#fffcdf20 0 17px,transparent 17px 34px),repeating-linear-gradient(0deg,#fffcdf20 0 17px,transparent 17px 34px)',
+      tide:'radial-gradient(circle at 74% 21%,#fffeda 0 7%,#fffff133 7.3%,transparent 19%),repeating-radial-gradient(ellipse at 38% 120%,transparent 0 19px,#dcffff33 20px 21px)',
+      ink:'linear-gradient(140deg,transparent 52%,#0002 52% 66%,transparent 66%)'
+    }[p.id];
+    const stars=p.id==='ink'?'':'radial-gradient(circle,#fff9 1px,transparent 1.6px) 0 0/33px 41px,';
+    const paper=stars+motif+(p.id==='sky'?' center/cover':'')+',linear-gradient(155deg,'+a+','+b+')';
+    return {'--ts-paper':paper,'--ts-font':faces[p.font],'--ts-round':i[9],'--ts-icon':i[4],'--ts-light':i[5],
+      '--ts-card':night?c[7]+'ef':'#ffffffed','--ts-text':night?'#ffffff':c[4],'--ts-tint':c[4],
+      '--ts-edge':night?c[8]+'ed':c[6]+'ed','--ts-muted':night?c[8]:c[5]};
+  }
+  function renderShop(st){
+    const btn=(title,code)=>'<button type="button" onclick="window.KPOP_PHONE_OS.'+code+'">'+title+'</button>';
+    const current=validPack(st.wardrobe)?st.wardrobe:null;
+    const cards=Object.entries(collections).map(([id,c])=>{
+      const vars=Object.entries(artVars(pack(id),st.themePreset==='dark')).map(([k,v])=>k+':'+v).join(';').replaceAll('"','&quot;');
+      return '<button class="ts-tile" style="'+vars+'" onclick="window.KPOP_PHONE_OS.trySkin(\''+id+'\')"><span class="ts-print"><strong>09:41</strong>'+skyPet(c[2])+'<span>'+c[1]+'</span><i></i></span><b>'+c[0]+'</b><small>'+(current?.id===id?'使用中':'试穿 ›')+'</small></button>';
+    }).join('');
+    return '<section class="ts-shop"><div class="ts-line">'+btn('‹ 桌面',"openApp('home')")+btn('日夜','cycleThemePreset()')+'</div><h2>主题商店 ✦</h2><p>点一款试穿，预览桌面和锁屏。应用后可恢复原样。</p><div class="ts-grid">'+cards+'</div>'+
+      (current?btn('恢复换装前的外观','resetSkin()'):'')+
+      '<details><summary>分享与导入主题</summary><p>复制下方主题码分享，或粘贴朋友的主题码后预览。只包含配色、图标、字体和伙伴。</p><textarea id="ts-code" aria-label="主题码" rows="4" onclick="this.select()">'+(current?JSON.stringify({...pack(current.id),icons:current.icons,font:current.font,pet:st.skyPet}):'')+'</textarea>'+btn('导入预览','readSkin()')+'</details></section>';
+  }
+  function fitBar(){
+    const opts=(dict,key)=>Object.entries(dict).map(([id,label])=>'<option value="'+id+'" '+(fitting[key]===id?'selected':'')+'>'+label+'</option>').join('');
+    const select=(name,key,dict)=>'<label>'+name+'<select onchange="window.KPOP_PHONE_OS.tuneSkin(\''+key+'\',this.value)">'+opts(dict,key)+'</select></label>';
+    return '<div class="ts-fit"><div class="ts-line"><button onclick="window.KPOP_PHONE_OS.openApp(\'wardrobe\')">取消</button><b>'+collections[fitting.id][0]+'</b><button onclick="window.KPOP_PHONE_OS.applySkin()">应用</button></div><div class="ts-line"><button onclick="window.KPOP_PHONE_OS.tuneSkin(\'lock\')">'+(fitting.lock?'看桌面':'看锁屏')+'</button><button onclick="window.KPOP_PHONE_OS.tuneSkin(\'night\')">'+(fitting.night?'看日间':'看夜间')+'</button><details><summary>搭配</summary>'+
+    select('伙伴','pet',skyPets)+select('字体','font',{round:'圆体',serif:'衬线',clean:'简洁'})+select('图标','icons',Object.fromEntries(Object.entries(collections).map(([id,c])=>[id,c[0]])))+'</details></div></div>';
+  }
+  function dressed(st,p,night){
+    return {...st,skyUI:'on',skyPet:p.pet,wardrobe:{...pack(p.id),pet:p.pet,font:p.font,icons:p.icons},skyDay:collections[p.id][3],themePreset:night?'dark':collections[p.id][3],usePersonalPaper:false};
+  }
   function skySettings(st){
     const select=(key,label,values)=>'<label class="sg-line">'+label+'<select class="kp-input" onchange="window.KPOP_PHONE_OS.skySet(\''+key+'\',this.value)">'+Object.entries(values).map(([id,name])=>'<option value="'+id+'" '+(String(st[key])===id?'selected':'')+'>'+name+'</option>').join('')+'</select></label>';
-    return '<div class="kp-post-card sg-options"><b>晴空碎钻 · 棉花糖</b>'+
+    return '<div class="kp-post-card sg-options"><button class="kp-btn" onclick="window.KPOP_PHONE_OS.openApp(\'wardrobe\')">✦ 主题商店</button><b>晴空碎钻 · 棉花糖</b>'+
       select('skyUI','桌面',{on:'棉花糖',off:'经典'})+select('skyLock','打开时显示锁屏',{on:'开启',off:'关闭'})+
       select('skyPet','桌面伙伴',skyPets)+select('skySize','桌面字号',{13:'标准',15:'大字',17:'特大'})+
       select('skyTint','点缀色',{blue:'天蓝',pink:'樱粉',purple:'香芋紫'})+
@@ -2886,17 +2987,22 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
   let skyPaper='';
   try{const s=localStorage.getItem('idol_dev_sky_wall');if(/^data:image\/(?:webp|png|jpeg);base64,[a-zA-Z0-9+/=]+$/.test(s))skyPaper=s}catch{}
   function skyStyle(dev,st,shown){
+    const skin=validPack(st.wardrobe)&&st.skyUI!=='off';
+    dev.classList.toggle('ts-active',!!skin);
+    dev.classList.toggle('ts-wall',!!skin&&!(skyPaper&&st.usePersonalPaper));
+    dev.classList.toggle('ts-ink',!!skin&&st.wardrobe.id==='ink');
+    if(skin)for(const [k,v] of Object.entries(artVars(st.wardrobe,st.themePreset==='dark')))dev.style.setProperty(k,v);
     dev.classList.toggle('sg-shell',shown);
     dev.classList.toggle('sg-sweet',st.skyUI!=='off');
     dev.style.setProperty('--sg-size',limit(st.skySize,13,17,13)+'px');
     dev.style.setProperty('--sg-tint',st.skyTint==='pink'?'#dc6396':st.skyTint==='purple'?'#9276de':'#448ad9');
     dev.style.setProperty('--sg-paper',skyPaper?'url("'+skyPaper+'")':'var(--sg-scene)');
   }
-  function skyRender(db,st){
+  function skyRender(db,st,screen=currentView){
     const apps=catalog(db), stat=db.statsSummary, pet=skyPet(st.skyPet);
     const appMap=new Map(apps.map(a=>[a.id,a]));
     const dock=['wechat','profile','sky_notes','favs'];
-    const grid=['sky_social','career','secret_forest','kakao','calendar','refresh_center','sky_media','sky_fans','work','settings'];
+    const grid=['sky_social','career','secret_forest','kakao','calendar','refresh_center','sky_media','sky_fans','work','wardrobe','settings'];
     // Keep primary apps reachable even when a forum is unavailable in this era.
     for(const id of ['ins','weibo','melon','theqoo','pann','naver']){
       if(grid.length<12&&appMap.has(id))grid.splice(grid.length-1,0,id);
@@ -2928,9 +3034,9 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
       return '<button class="sg-glass sg-notice" '+action(id)+'><strong>'+escCard(name(id))+'　·　'+count(id)+' 条未读</strong><span>'+escCard(String(detail||'有新动态，点此查看').slice(0,65))+'</span></button>';
     };
     const back='<button class="sg-glass sg-back" '+action('home')+'>返回桌面</button>';
-    if(currentView==='sky_lock')return '<div class="sg-page sg-lock"><div>'+date+'</div><div class="sg-clock">'+time+'</div>'+pet+'<div class="sg-space"></div>'+(pending.length?'<button class="sg-glass sg-notice" '+action('sky_notes')+'><strong>通知中心　·　'+total(pending.map(a=>a.id))+' 条未读</strong><span>'+pending.slice(0,3).map(a=>escCard(a.name)).join(' · ')+'</span></button>':'')+'<button class="sg-unlock" '+action('home')+'>⌃　轻触或上滑解锁</button></div>';
-    if(currentView==='sky_notes')return '<div class="sg-page"><div class="sg-heading">通知中心</div>'+(pending.map(row).join('')||'<div class="sg-glass">暂无未读动态</div>')+back+'</div>';
-    if(folders[currentView])return '<div class="sg-page sg-folder"><div class="sg-glass">'+pet+'<div class="sg-heading">♡　'+name(currentView)+'　♡</div><div class="sg-grid">'+folders[currentView].map((id,i)=>tile(id,i)).join('')+'</div></div>'+back+'</div>';
+    if(screen==='sky_lock')return '<div class="sg-page sg-lock"><div>'+date+'</div><div class="sg-clock">'+time+'</div>'+pet+'<div class="sg-space"></div>'+(pending.length?'<button class="sg-glass sg-notice" '+action('sky_notes')+'><strong>通知中心　·　'+total(pending.map(a=>a.id))+' 条未读</strong><span>'+pending.slice(0,3).map(a=>escCard(a.name)).join(' · ')+'</span></button>':'')+'<button class="sg-unlock" '+action('home')+'>⌃　轻触或上滑解锁</button></div>';
+    if(screen==='sky_notes')return '<div class="sg-page"><div class="sg-heading">通知中心</div>'+(pending.map(row).join('')||'<div class="sg-glass">暂无未读动态</div>')+back+'</div>';
+    if(folders[screen])return '<div class="sg-page sg-folder"><div class="sg-glass">'+pet+'<div class="sg-heading">♡　'+name(screen)+'　♡</div><div class="sg-grid">'+folders[screen].map((id,i)=>tile(id,i)).join('')+'</div></div>'+back+'</div>';
     const ap=String(stat.ap).match(/^(\d+)\s*\/\s*(\d+)$/);
     const lit=ap&&+ap[2]?Math.min(14,Math.round(14*ap[1]/ap[2])):0;
     const meter=Array.from({length:14},(_,i)=>'<span class="'+(i<lit?'sg-lit':'')+'">'+(i<lit?'♥':'')+'</span>').join('');
@@ -2965,6 +3071,14 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
     const themed=Object.hasOwn(nativeStyles,currentView)||catalog(db).some(a=>a.checkable&&a.id===currentView);
     bodyEl.setAttribute('data-ip-app',!confiscated&&themed?currentView:'');
     bodyEl.style.setProperty('--ip-brand',brand(currentView,db)[0]);
+    if(currentView!=='wardrobe'||confiscated)fitting=null;
+    if(!confiscated&&currentView==='wardrobe'){
+      const preview=fitting?dressed(st,fitting,fitting.night):st;
+      applyThemeAndCustomCSS(preview);skyStyle(dev,preview,!!fitting);
+      bodyEl.ontouchstart=bodyEl.ontouchend=null;
+      bodyEl.innerHTML=fitting?fitBar()+'<div inert class="ts-preview">'+skyRender(db,preview,fitting.lock?'sky_lock':'home')+'</div>':renderShop(st);
+      queueEl.innerHTML='';return;
+    }
     const shell=!confiscated&&st.skyUI!=='off'&&skyPages.includes(currentView);
     if(dev)skyStyle(dev,st,shell);
     bodyEl.ontouchstart=bodyEl.ontouchend=null;
@@ -3164,7 +3278,6 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
               <div style="display:flex;gap:6px;font-size:10px;">
                 <span style="color:#e11d48;">■经期</span>
                 <span style="color:#047857;">■其他</span>
-                
               </div>
             </div>
             <div class="kp-cal-grid">
@@ -3279,7 +3392,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
     }
     // 6. WORK & BANK APP
     else if (currentView === 'work') {
-      db.unread.work = 0; saveDB(db); updateFloatingBadge(db);
+      pruneOffers(db);db.unread.work = 0; saveDB(db); updateFloatingBadge(db);
       bodyEl.innerHTML = `
         <div class="kp-app-topbar" style="background:var(--kp-head);color:#fff;">
           <div class="kp-back-btn" style="color:#fff;" onclick="window.KPOP_PHONE_OS.openApp('home')">◀ 桌面</div>
@@ -3620,8 +3733,8 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
       if(body)body.scrollTop=0;
     }catch(error){
       currentView='home';
-      console.error('[Idol Phone 0.15.0] secret_forest',error);
-      const msg='秘密森林 0.15.0 · '+String(error?.message||error).slice(0,110);
+      console.error('[Idol Phone 0.16.0] secret_forest',error);
+      const msg='秘密森林 0.16.0 · '+String(error?.message||error).slice(0,110);
       const status=HOST_DOC.getElementById('idol-status');
       if(status)status.textContent=msg;
       showToast(msg);
@@ -3632,6 +3745,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
     bindEvents();mountDOM();
     scanAndSyncAll();
     if (targetApp) currentView = targetApp;
+    if(currentView!=='wardrobe')fitting=null;
     const prefs=loadSettings();
     if(currentView==='home'&&prefs.skyUI!=='off'&&prefs.skyLock!=='off')currentView='sky_lock';
     const pane=HOST_DOC.getElementById('kp-body-container');
@@ -3645,6 +3759,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
   }
 
   function closePhone() {
+    fitting=null;
     const overlay = HOST_DOC.getElementById('kpop-phone-overlay');
     if (overlay) overlay.classList.remove('open');
   }
@@ -3730,7 +3845,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
   }
 
   window.KPOP_PHONE_OS = HOST_WIN.KPOP_PHONE_OS = {
-    _initialized: true, runtimeVersion:"0.15.0",configurePhone, openForest,
+    _initialized: true, runtimeVersion:"0.16.0",configurePhone, openForest,
     mountDOM,
     openPhone,
     closePhone,
@@ -3746,6 +3861,8 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
       this.deleteContact(app,app==='wechat'?db.activeWechatTarget:db.activeKakaoTarget);
     },
     openApp(appId) {
+      fitting=null;
+      if(appId==="wardrobe"){currentView=appId;openedPostIndex=null;renderPhoneView();HOST_DOC.getElementById("kp-body-container").scrollTop=0;return}
       if(skyPages.includes(appId)){
         currentView=appId;openedPostIndex=null;
         renderPhoneView();
@@ -3795,6 +3912,48 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
       saveDB(db);renderPhoneView();
     },
 
+    trySkin(id){
+      if(!Object.hasOwn(collections,id))return;
+      fitting={...pack(id),night:loadSettings().themePreset==='dark',lock:false};
+      currentView='wardrobe';renderPhoneView();
+      HOST_DOC.getElementById('kp-body-container').scrollTop=0;
+    },
+    tuneSkin(key,val){
+      if(!fitting)return;
+      if(['lock','night'].includes(key))fitting[key]=!fitting[key];
+      else if(['pet','font','icons'].includes(key)&&validPack({...fitting,[key]:val}))fitting[key]=val;
+      else return;
+      renderPhoneView();
+    },
+    readSkin(){
+      try{
+        const raw=HOST_DOC.getElementById('ts-code').value;
+        if(raw.length>512)throw Error();
+        const p=JSON.parse(raw);
+        if(!validPack(p))throw Error();
+        fitting={...pack(p.id),pet:p.pet,font:p.font,icons:p.icons,lock:false,night:loadSettings().themePreset==='dark'};
+        renderPhoneView();HOST_DOC.getElementById('kp-body-container').scrollTop=0;
+      }catch{showToast('主题码无法识别，请复制完整内容')}
+    },
+    applySkin(){
+      if(!validPack(fitting))return;
+      const st=loadSettings();
+      if(!st.beforeSkin){
+        const {skyUI,skyPet,skyTint,skyDay,themePreset,usePersonalPaper}=st;
+        st.beforeSkin={skyUI,skyPet,skyTint,skyDay,themePreset,usePersonalPaper};
+      }
+      const next=dressed(st,fitting,fitting.night);
+      saveSettings(next);
+      if(JSON.stringify(loadSettings().wardrobe)!==JSON.stringify(next.wardrobe))return showToast('主题保存失败，请检查本机空间');
+      this.openApp('home');
+    },
+    resetSkin(){
+      const st=loadSettings();
+      if(!st.beforeSkin)return;
+      delete st.usePersonalPaper;delete st.skyDay;
+      Object.assign(st,st.beforeSkin);delete st.wardrobe;delete st.beforeSkin;
+      saveSettings(st);this.openApp('home');
+    },
     skySet(key,value){
       if(!['skyUI','skyLock','skyPet','skyTint','skySize'].includes(key))return;
       const st=loadSettings();st[key]=value;
@@ -3815,11 +3974,12 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
         const url=c.toDataURL('image/jpeg',.8);
         if(url.length>850000||!url.startsWith('data:image/jpeg;'))throw Error();
         localStorage.setItem('idol_dev_sky_wall',url);
-        skyPaper=url;renderPhoneView();showToast('壁纸已保存在本机');
+        skyPaper=url;const prefs=loadSettings();prefs.usePersonalPaper=true;saveSettings(prefs);renderPhoneView();showToast('壁纸已保存在本机');
       }catch{showToast('壁纸未保存，请尝试更小的图片或检查本机空间')}finally{img?.close()}
     },
 
     cycleThemePreset() {
+      if(fitting)return this.tuneSkin("night");
       const pref=loadSettings();
       if(pref.skyUI!=='off'){
         if(pref.themePreset==='dark')pref.themePreset=['skyblue','iceglass','sakura'].includes(pref.skyDay)?pref.skyDay:'skyblue';
@@ -4285,7 +4445,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
     deleteScheduleItem(idx) {
       const db = loadDB();
       for(const version of Object.values(db.offerVersions||{}))if(version.schedule?.id===db.schedules[idx]?.id)delete version.schedule;
-      db.schedules.splice(idx, 1);
+      db.schedules.splice(idx, 1);setPrompt(db);
       saveDB(db);
       renderPhoneView();
     },
@@ -4355,7 +4515,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
       const decision=decisionKey(db,w);
       const entry=(db.offerVersions??={})[decision]={_floor:w._floor,accepted:accept};
       if(accept)db.schedules.unshift({...w,date:db.statsSummary.time,note:w.reward,status:'accepted'});
-      if(accept)entry.schedule={...db.schedules[0]};
+      if(accept){entry.schedule={...db.schedules[0]};pruneOffers(db);setPrompt(db)}
       saveDB(db);
       if (accept) {
         queueUserAction('work_accept', `在手机工作台确认【接下通告】：[${w.type}] 《${w.title}》（消耗 ${w.ap}，预计收益：${w.reward}），请在正文中推进该通告行程！`,{decision});

@@ -1,0 +1,46 @@
+
+import assert from 'node:assert/strict';
+const nodes=new Map(),handlers={},prompts={},store=new Map();
+const emit=(key,...args)=>handlers[key]?.forEach(f=>f(...args));
+const eventTypes=Object.fromEntries(['GENERATION_AFTER_COMMANDS','GENERATION_ENDED','GENERATION_STOPPED','MESSAGE_RECEIVED','CHAT_CHANGED','MESSAGE_DELETED'].map(k=>[k,k]));
+const ctx={chatId:'scope1',chat:[],eventTypes,eventSource:{on:(k,f)=>(handlers[k]??=[]).push(f)},setExtensionPrompt:(k,v)=>prompts[k]=v};
+const state=(date,event='')=>({mes:'<kpop_state>\nTIME: '+date+' 12:33\n'+(event?'CYCLE: '+event:'')+'\n</kpop_state>'});
+const node=()=>({style:{setProperty(){}},classList:{add(){},remove(){},toggle(){},contains(){return false}},appendChild(el){nodes.set(el.id,el)},addEventListener(){},getAttribute(){},setAttribute(){},querySelector(){},value:''});
+for(const id of ['kp-body-container','kp-queue-container','kp-device-root','kp-inmodal-mask','kp-inmodal-box','send_textarea'])nodes.set(id,node());
+globalThis.document={createElement:node,documentElement:node(),head:node(),getElementById:id=>nodes.get(id)};
+globalThis.window={document,SillyTavern:{getContext:()=>ctx},addEventListener(){}};
+globalThis.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};
+await import('../index.js');
+const api=window.KPOP_PHONE_OS;
+ctx.chat=[state('2023年12月30日')];api.configurePhone(true,false);api.openPhone('home');
+const scan=()=>api.scanAndSyncAll(true),view=id=>{api.openApp(id);return nodes.get('kp-body-container').innerHTML};
+const html=()=>nodes.get('kp-body-container').innerHTML;
+const prefs=()=>JSON.parse(store.get('idol_phone_settings_06')||'{}');
+assert.match(view('settings'),/主题商店/);
+assert.match(view('home'),/主题商店/);
+const initial=store.get('idol_phone_settings_06');
+assert.equal((view('wardrobe').match(/class="ts-tile"/g)||[]).length,6);
+for(const id of ['sky','berry','lilac','cream','tide','ink']){
+ api.trySkin(id);assert.match(html(),/ts-preview/);
+ api.tuneSkin('lock');assert.match(html(),/sg-lock/);
+ api.cycleThemePreset();view('wardrobe');assert.equal(store.get('idol_phone_settings_06'),initial);
+}
+api.trySkin('tide');api.tuneSkin('icons','ink');api.applySkin();
+assert.equal(prefs().wardrobe.icons,'ink');assert.equal(prefs().wardrobe.id,'tide');
+api.cycleThemePreset();assert.equal(prefs().themePreset,'dark');
+const code=view('wardrobe').match(/<textarea[^>]+>(.*?)<\/textarea>/)[1];
+assert.deepEqual(Object.keys(JSON.parse(code)),['format','id','pet','font','icons']);
+nodes.set('ts-code',{value:code.replace('ink','<img>')});api.readSkin();assert.doesNotMatch(html(),/ts-preview/);
+nodes.set('ts-code',{value:code});api.readSkin();assert.match(html(),/ts-preview/);
+api.applySkin();api.resetSkin();assert.equal(prefs().wardrobe,undefined);
+console.log('PASS 6 themes, cancel, night, import/export, restore');
+const add=(jobs)=>{ctx.chat.push({mes:'<kpop_ui>\n[APP: work]\n'+jobs+'\n</kpop_ui>'});return scan()};
+let db=add('WORK: SM娱乐公开试镜 | 试镜 | 2AP | 机会 | 2月3日');
+assert.equal(db.workList.length,1);api.handleWorkOffer(0,true);
+db=add('WORK: SM 公开选拔面试邀请 | 考核 | 1AP | 收益 | 2月3日\nPOST: 选角 | SM公开面试 | 1AP | 机会\nBODY: 2月3日');
+assert.equal(db.workList.length,0);
+db=add('WORK: SM公开面试 | 试镜 | 1AP | 收益 | 2月4日\nWORK: SM公开面试 | 试镜 | 1AP | 收益 | 2月5日\nWORK: SM公开面试复试 | 试镜 | 1AP | 收益 | 2月3日\nWORK: YG公开试镜 | 试镜 | 1AP | 收益 | 2月3日');
+assert.equal(db.workList.length,4);assert.equal(db.schedules.filter(s=>s.status==='accepted').length,1);
+ctx.chatId='another';ctx.chat=[state('2023年12月30日')];
+assert.equal(add('WORK: SM 公开选拔面试邀请 | 考核 | 1AP | 收益 | 2月3日').workList.length,1);
+console.log('PASS accepted, paraphrase, POST fallback, dates, callbacks, distinct agencies, isolated chats');
