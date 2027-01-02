@@ -447,3 +447,51 @@
 #kp-device-root .ip-composer input{flex:1;min-width:0;background:var(--kp-card)}
 #kp-device-root .ip-composer button{padding:8px 9px;white-space:nowrap}
 
+
+/* Forest uses its own surface even when the phone theme is pastel. */
+#kp-device-root [data-ip-app="secret_forest"] .kp-chat-room{background:#102527;color:#effffc}
+#kp-device-root [data-ip-app="secret_forest"] .kp-msg-sender{font-size:14px;font-weight:750;color:#93f5d4;line-height:1.55;opacity:1;text-shadow:none;overflow-wrap:anywhere}
+#kp-device-root [data-ip-app="secret_forest"] .kp-msg-bub{color:#f4fffe;background:#213e42;font-size:15px;line-height:1.65}
+#kp-device-root [data-ip-app="secret_forest"] .kp-msg-bub .kp-zh{color:#c4eaf6;border-color:#79daca}
+#kp-device-root [data-ip-app="secret_forest"] .kp-msg time{font-size:12px;color:#bbd8d5;margin-top:3px}
+#kp-device-root [data-ip-app="secret_forest"] .kp-sys-pill{background:#254449;color:#daf7ef;opacity:1}
+#kp-device-root [data-ip-app="secret_forest"] .kp-app-topbar{background:#195345!important}
+#kp-device-root .ip-detail,#kp-device-root .ip-self{color:var(--kp-txt);font-size:15px;overflow-wrap:anywhere;line-height:1.6;text-align:start}
+#kp-device-root .ip-self{margin:0 10px 10px;background:var(--kp-card);border-radius:15px;padding:0 12px}
+#kp-device-root .ip-self summary{padding:10px 0;cursor:pointer;font-size:13px;font-weight:650}
+#kp-device-root .ip-gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding-bottom:12px}
+#kp-device-root .ip-gallery small{grid-column:1/-1}
+#kp-device-root .ip-gallery button{background:var(--kp-sub);border:0;border-radius:7px;overflow:hidden;text-align:start;padding:5px;font:inherit;color:inherit;max-height:160px;font-size:12px;cursor:pointer}
+#kp-device-root [data-ip-app="ins"] .ip-gallery{grid-template-columns:repeat(3,minmax(0,1fr))}
+#kp-device-root [data-ip-app="ins"] .ip-gallery button{aspect-ratio:1}
+#kp-device-root .ip-gallery .kp-photo{padding:4px;margin:0;font-size:12px;min-height:0}
+#kp-device-root .ip-detail article,#kp-device-root .ip-discuss{padding:14px;background:var(--kp-card);margin-bottom:8px}
+#kp-device-root .ip-detail .ip-title{font-size:17px;font-weight:750;margin:7px 0}
+#kp-device-root .ip-detail .ip-by{margin:6px 0}
+#kp-device-root .ip-story{white-space:pre-wrap}
+#kp-device-root .ip-write{display:flex;align-items:center;gap:6px;margin:10px 0}
+#kp-device-root .ip-write input{min-width:0;flex:1;margin:0}
+#kp-device-root .ip-comment{display:flex;align-items:flex-start;gap:9px;padding:12px 0;border-top:1px solid var(--kp-border);font-size:14px}
+#kp-device-root .ip-comment div{min-width:0}
+#kp-device-root .ip-comment small{flex:none;color:var(--kp-txt2)}
+#kp-device-root .ip-comment .ip-avatar{width:28px;height:28px;flex:0 0 28px}
+#kp-device-root .ip-detail :is(.ip-discuss>strong,.ip-title small){border-inline-start:3px solid var(--ip-brand);padding-inline-start:8px}
+#kp-device-root :is(.photo,.moment,.live) .ip-comment{border:0;padding:5px 0}
+#kp-device-root .moment .ip-comment{background:var(--kp-sub);padding:6px 9px}
+#kp-device-root .thread .ip-comment{border-left:2px solid var(--kp-border);padding-left:12px;margin:10px 0;border-top:0}
+#kp-device-root .news .ip-title{font:700 21px/1.5 Georgia,serif}
+#kp-device-root .news .ip-story{line-height:1.9}
+#kp-device-root .board .ip-comment:nth-child(even){background:var(--kp-sub)}
+#kp-device-root .letter .ip-story{border-radius:4px 20px 20px;background:var(--kp-sub);padding:12px}
+#kp-device-root .short article{background:#15151b;color:white;padding:16px}
+#kp-device-root .short article .ip-by small{color:#dfdfeb}
+#kp-device-root .ip-detail:is(.short,.film,.bili,.live) .kp-photo{display:flex;flex-direction:column;justify-content:center;min-height:145px;background:linear-gradient(130deg,#24344f,#161824);color:white}
+#kp-device-root .ip-detail:is(.short,.film,.bili,.live) .kp-photo span{color:white}
+#kp-device-root .ip-detail.short .kp-photo{min-height:32vh}
+#kp-device-root .ip-detail.bili .ip-comment b{color:#be3267}
+#kp-device-root.dark .ip-detail.bili .ip-comment b{color:#ffafcb}
+#kp-device-root .ip-detail.micro .ip-comment b{display:block}
+#kp-device-root .ip-detail.music .ip-story{padding:13px;border-inline-start:4px solid #21b864;background:var(--kp-sub)}
+#kp-device-root .ip-detail.community article{border-radius:16px;margin:8px}
+#kp-device-root .ip-detail.note .ip-comment{border:0}
+

@@ -2512,7 +2512,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
   }
   function myCard(db,id){
     const user=identity(db,id);
-    return `<section class="ip-card" data-ip-img="${attr(user.wall)}">${avatar(user)}<span><b>${escCard(user.nick)}</b><small>${escCard(user.bio)}</small></span>${editLink(id)}</section>`;
+    return `<section class="ip-card" data-ip-img="${attr(user.wall)}">${avatar(user)}<span><b>${escCard(user.nick)}</b><small>${escCard(user.bio)}</small></span>${editLink(id)}</section>${id==='kakao'?'':profileShelf(db,id)}`;
   }
   function accountPanel(db){
     return `<details class="ip-plan"><summary>我的头像与昵称 · 分平台设置</summary><small>留空继承通用资料。昵称只改变显示，不会自动注册、公开身份或增加粉丝。照片仅存于本机浏览器。</small>${myCard(db,'common')}${Object.entries(displayPlatforms(db)).slice(1).map(([id,name])=>`<label>${escCard(name)} ${editLink(id,escCard(identity(db,id).nick)+' ›')}</label>`).join('')}</details>`;
@@ -2683,42 +2683,55 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
   }
 
 
+
+  function profileShelf(db,key){
+    const id=key==='privateIns'?'ins':key;
+    const posts=(id==='wechat'?db.wechatMoments:db.forums[id])||[];
+    const mine=posts.map((p,i)=>({p,i})).filter(({p})=>p.ownerKey===key);
+    const person=identity(db,key);
+    const items=mine.map(({p,i})=>`<button type="button" onclick="window.KPOP_PHONE_OS.openPostDetail(${i})">${pictureText(p.body||p.title,id)}<b>${escCard(p.title||'动态')}</b></button>`).join('');
+    return `<details class="ip-self"><summary>${id==='ins'?(key==='privateIns'?'小号':'大号')+' · ':''}个人主页 · 我的动态 (${mine.length})</summary>
+      <div class="ip-by">${avatar(person)}<div><b>${escCard(person.nick)}</b><br>${escCard(person.bio||'暂无简介')}</div>${editLink(key)}</div>
+      <div class="ip-gallery">${items||'<small>当前存档暂无可展示的个人动态</small>'}</div></details>`;
+  }
+  const pageTypes={
+    weibo:['micro','微博正文','评论'],twitter:['micro','帖子','回复'],me2day:['micro','短博客','留言'],
+    ins:['photo','帖子','评论'],xhs:['note','笔记','条评论'],wechat:['moment','朋友圈','回复'],
+    youtube:['film','视频','评论'],bilibili:['bili','视频详情','评论与弹幕'],douyin:['short','作品','评论'],tiktok:['short','TikTok','评论'],
+    vlive:['live','V LIVE','实时留言'],welive:['live','Weverse Live','实时留言'],melon:['music','曲目动态','乐评'],
+    reddit:['thread','讨论串','回复'],douban:['board','小组话题','回应'],theqoo:['board','HOT · 讨论','评论'],pann:['board','热议','跟帖'],
+    instiz:['board','话题','回复'],kforum:['board','论坛','跟帖'],japan:['board','日圈速报','跟帖'],naver:['news','娱乐新闻','评论'],
+    charts:['news','榜单快报','讨论'],dispatch:['news','独家报道','评论'],market:['note','交易详情','留言'],
+    bubble:['letter','Bubble','粉丝回复'],ufo:['letter','UFO Town','回信'],fansign:['letter','签售会','留言'],
+    weverse:['community','社区动态','留言'],universe:['community','社区动态','留言'],cyworld:['photo','迷你主页','访客留言']
+  };
+  function postDetail(id,p,i,db){
+    const [kind,label,comment]=pageTypes[id]||['community',brand(id,db)[1],'评论'];
+    const key=id==='ins'&&db.insAccountMode==='private'?'privateIns':id;
+    const who=p.ownerKey?identity(db,key):{nick:p.author||brand(id,db)[1]};
+    const rows=Array.isArray(p.replies)?p.replies:[];
+    const closed=id==='naver'&&month(db.statsSummary.time)>=202003;
+    const bar=`<header class="ip-top"><button onclick="window.KPOP_PHONE_OS.closePostDetail()">‹ 返回</button><b>${label}</b><button onclick="window.KPOP_PHONE_OS.saveFavorite('${id}',${i})">☆ 收藏存证</button></header>`;
+    const meta=`<div class="ip-by">${avatar(who)}<b>${escCard(who.nick)}</b><small>${escCard(p.views||'')}</small></div>`;
+    const title=`<div class="ip-title">${p.badge?`<small>${escCard(p.badge)}</small> `:''}${bilingual(p.title||'动态')}</div>`;
+    const body=`<div class="ip-story">${pictureText(p.body,id)||'暂无内容'}</div>`;
+    const main=({photo:meta+body+title,note:body+meta+title,film:body+title+meta,bili:body+title+meta,short:body+meta+title,live:meta+body+title,news:title+meta+body,board:title+meta+body,music:title+body+meta})[kind]||meta+title+body;
+    const form=mayReply(id,db)?`<div class="ip-write"><input class="kp-input" aria-label="写回复" id="kp-reply-inp-${i}" placeholder="${['ins','wechat','bubble'].includes(id)?'写回复…':'匿名小号回复…'}" onkeydown="if(event.key==='Enter'&&!event.isComposing)window.KPOP_PHONE_OS.submitBurnerReply('${id}',${i},'kp-reply-inp-${i}')"><button class="kp-btn" onclick="window.KPOP_PHONE_OS.submitBurnerReply('${id}',${i},'kp-reply-inp-${i}')">发送</button></div>`:'<div class="kp-account">仅浏览 · 账号开通后可回帖</div>';
+    const comments=rows.map((r,j)=>{
+      const s=String(r),match=s.match(/^([^:：<|｜\n]{1,23}?)(?:\s*[|｜]\s*|[：:](?!\d)\s*)(.+)$/s);
+      const name=match?match[1]:'',message=match?match[2]:s;
+      const marker=kind==='board'?`<small>${j+1}楼</small>`:kind==='thread'?'':name&&!['moment','photo','live'].includes(kind)?avatar({nick:name}):'';
+      return `<div class="ip-comment">${marker}<div>${name?`<b>${escCard(name)}</b> `:''}${bilingual(message)}</div></div>`;
+    }).join('');
+    return `<section class="ip-detail ${kind}">${bar}<article>${main}</article>
+      ${closed?'<p>该时期新闻评论区已关闭</p>':`<section class="ip-discuss"><strong>${comment} · ${rows.length}${p.comments_count&&String(p.comments_count)!==String(rows.length)?' / '+escCard(String(p.comments_count)):''}</strong>${form}${comments||'<p>暂无评论</p>'}</section>`}</section>`;
+  }
+
   function renderForumPostsHTML(appId, list, emptyHint) {
     if (!list || list.length === 0) {
       return `<div style="padding:36px 16px;text-align:center;color:var(--kp-txt2);font-size:12px;">
         <div style="font-size:30px;margin-bottom:8px;">📭</div>
         <div>${emptyHint || '当前平台暂无新帖，可点击上方【⚡ 调API刷】或在【🔄 刷新与风向】勾选后推进剧情'}</div>
-      </div>`;
-    }
-
-    if (openedPostIndex !== null && list[openedPostIndex]) {
-      const idx = openedPostIndex;
-      const p = list[idx];
-      const pid = p.id || (appId + '_' + idx);
-      const repList = Array.isArray(p.replies) ? p.replies : [];
-      return `<div class="kp-detail-page">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-          <button class="kp-btn sec" style="padding:5px 11px;font-size:11.5px;font-weight:900;" onclick="window.KPOP_PHONE_OS.closePostDetail()">◀ 返回标题列表</button>
-          <button class="kp-btn sec" style="padding:5px 10px;font-size:11px;" onclick="window.KPOP_PHONE_OS.saveFavorite('${appId}', ${idx})">⭐ 收藏存证</button>
-        </div>
-        <div class="kp-detail-title">
-          ${p.hot ? `<span class="kp-badge hot">${p.badge || 'HOT'}</span>` : (p.badge ? `<span class="kp-badge">${p.badge}</span>` : '')}
-          ${bilingual(p.title || '热门讨论')}
-        </div>
-        <div class="kp-detail-meta">
-          <span>${p.views || ''}</span>
-          <span style="color:var(--kp-acc);font-weight:800;">💬 共 ${repList.length || p.comments_count || 0} 条评论</span>
-        </div>
-        <div class="kp-post-body">${pictureText(p.body,appId) || '暂无画面描述'}</div>
-        ${mayReply(appId,loadDB())?`        <div style="display:flex;gap:6px;margin-bottom:12px;background:var(--kp-sub);padding:9px;border-radius:12px;border:1px solid var(--kp-border);">
-          <input class="kp-input" id="kp-reply-inp-${pid}" placeholder="🕵️ 披皮匿名小号下场回帖/控评/爆料..." onkeydown="if(event.key==='Enter')window.KPOP_PHONE_OS.submitBurnerReply('${appId}', ${idx}, 'kp-reply-inp-${pid}')" />
-          <button class="kp-btn" onclick="window.KPOP_PHONE_OS.submitBurnerReply('${appId}', ${idx}, 'kp-reply-inp-${pid}')">回帖</button>
-        </div>
-`:'<div class="kp-account">仅浏览 · 账号开通后可回帖</div>'}
-        <div style="font-size:12px;font-weight:900;color:var(--kp-acc);margin-bottom:8px;">🔥 热门评论区 (${repList.length})</div>
-        <div class="kp-rep-box">
-          ${repList.length === 0 ? '<div style="font-size:11.5px;color:var(--kp-txt2);padding:10px;">暂无评论</div>' : repList.map((r, rIdx) => `<div class="kp-rep-row"><b style="color:var(--kp-acc);">#${rIdx + 1}</b> 👤 ${bilingual(r)}</div>`).join('')}
-        </div>
       </div>`;
     }
 
@@ -2745,7 +2758,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
           <button class="kp-btn" style="background:#fff;color:#07C160;padding:4px 9px;font-size:10.5px;" onclick="window.KPOP_PHONE_OS.openMomentPublishModal()">➕发朋友圈</button>
         </div>
         ${renderRerollBar('wechat', '🎲 刷新微信朋友圈(如:生成爸妈、国内闺蜜或内娱好友的朋友圈互动)...')}
-        ${renderForumPostsHTML('wechat', db.wechatMoments || [], '暂无朋友圈动态，点右上角【➕发朋友圈】或上方【⚡ 调API刷】看看吧！')}
+        ${profileShelf(db,'wechat')}${renderForumPostsHTML('wechat', db.wechatMoments || [], '暂无朋友圈动态，点右上角【➕发朋友圈】或上方【⚡ 调API刷】看看吧！')}
       `;
     }
 
@@ -2997,6 +3010,15 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
       return;
     }
 
+    if(openedPostIndex!==null){
+      const p=(currentView==='wechat'?db.wechatMoments:db.forums[currentView])?.[openedPostIndex];
+      const key=currentView==='ins'&&db.insAccountMode==='private'?'privateIns':currentView;
+      if(p&&(!p.ownerKey||p.ownerKey===key)){
+        bodyEl.innerHTML=postDetail(currentView,p,openedPostIndex,db);
+        hydrate(bodyEl);queueEl.innerHTML=renderQueueBarHTML(db);return;
+      }
+      openedPostIndex=null;
+    }
     // 1. HOME SCREEN (Spacious 3x3 Scrollable Grid + Top Sky-Blue Glass Widget)
     if (!available(currentView,db.statsSummary.time)) currentView='home';
     if(currentView==='life'){bodyEl.innerHTML=lifeScreen(db)}
@@ -3083,15 +3105,15 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
               const label = (bIdx === 0)
                 ? `🆕 本轮最新群聊动态 (${batches[bKey].length}条 · 免下滑直看)`
                 : `🕓 往期群聊记录 (第 #${bKey} 批 · ${batches[bKey].length}条)`;
-              htmlParts.push(`<div class="kp-sys-pill" style="${bIdx === 0 ? 'background:#e0f2fe;color:#0284c7;border:1px solid #7dd3fc;' : 'margin-top:10px;opacity:0.75;'}">${label}</div>`);
+              htmlParts.push(`<div class="kp-sys-pill" style="${bIdx === 0 ? 'background:#184e49;color:#e4fffa;border:1px solid #397f78;' : 'margin-top:10px;'}">${label}</div>`);
               batches[bKey].forEach(m => {
                 if (m.sys) {
                   htmlParts.push(`<div class="kp-sys-pill">${m.sys}</div>`);
                 } else {
                   htmlParts.push(`<div class="kp-msg">
-                    <div class="kp-msg-sender">${m.name}</div>
+                    <div class="kp-msg-sender">${escCard(m.name)}</div>
                     <div class="kp-msg-bub">${pictureText(m.text)}</div>
-                    ${m.time ? `<div style="font-size:9px;opacity:0.65;margin-top:2px;">${m.time}</div>` : ''}
+                    ${m.time ? `<time>${escCard(m.time)}</time>` : ''}
                   </div>`);
                 }
               });
@@ -3598,8 +3620,8 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
       if(body)body.scrollTop=0;
     }catch(error){
       currentView='home';
-      console.error('[Idol Phone 0.14.0] secret_forest',error);
-      const msg='秘密森林 0.14.0 · '+String(error?.message||error).slice(0,110);
+      console.error('[Idol Phone 0.15.0] secret_forest',error);
+      const msg='秘密森林 0.15.0 · '+String(error?.message||error).slice(0,110);
       const status=HOST_DOC.getElementById('idol-status');
       if(status)status.textContent=msg;
       showToast(msg);
@@ -3708,7 +3730,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
   }
 
   window.KPOP_PHONE_OS = HOST_WIN.KPOP_PHONE_OS = {
-    _initialized: true, runtimeVersion:"0.14.0",configurePhone, openForest,
+    _initialized: true, runtimeVersion:"0.15.0",configurePhone, openForest,
     mountDOM,
     openPhone,
     closePhone,
@@ -4435,6 +4457,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
       });
     },
     submitBurnerReply(appId, postIdx, inpId) {
+      if(appId==='naver'&&month(loadDB().statsSummary.time)>=202003)return showToast('评论区已关闭');
       if(!mayReply(appId,loadDB()))return showToast('账号开通后可回帖');
       const inp = HOST_DOC.getElementById(inpId);
       if (!inp || !inp.value.trim()) return;
@@ -4445,7 +4468,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
       const post = list[postIdx];
       if (!post) return;
       const prefix = (appId === 'wechat' || appId === 'ins' || appId === 'bubble') ? '💬 [我的回复]：' : '🕵️ [我的匿名小号]：';
-      post.replies.push(prefix + replyTxt);
+      (post.replies??=[]).push(prefix + replyTxt);
       saveDB(db);
       queueUserAction('burner_reply', `在 [${appId}] 帖子《${post.title}》下回帖：“${replyTxt}”（请在后续剧情或舆论中体现网友/好友对该回复的反应！）`);
     },
