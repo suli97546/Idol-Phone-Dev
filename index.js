@@ -919,6 +919,7 @@ const chosen=targets;
         if (Array.isArray(db.forums[appId])) {
           db.forums[appId] = db.forums[appId].filter(p => {
             if (shouldRemove(p)) return false;
+            if(Array.isArray(p.danmaku))p.danmaku=p.danmaku.filter(d=>!shouldRemove(d));
             if (Array.isArray(p.replies) && Array.isArray(p._replyFloors)) {
               const keptReplies = [];
               const keptFloors = [];
@@ -1496,7 +1497,7 @@ const chosen=targets;
           let ph = makeHash('post_bubble', sender + ':' + text);
           if (!db.seenHashes[ph]) {
             db.seenHashes[ph] = 1;
-            db.forums.bubble.unshift({ isMessage:true, hot: !isMe, title: sender, body: text, views: time, replies: [], _floor: srcFloor });
+            db.forums.bubble.unshift({ isMessage:true,me:isMe, hot: !isMe, title: sender, body: text, views: time, replies: [], _floor: srcFloor });
             db.unread.bubble = (db.unread.bubble || 0) + 1;
             addedMsgs++;
           }
@@ -1628,6 +1629,11 @@ const chosen=targets;
         let content = line.replace(/^(REPLY|COMMENT|INS_REPLY|DANMAKU|评论|回复)\s*\d*\s*[:：]\s*/i, '').trim();
         if(curApp==='naver' && month(db.statsSummary.time)>=202003) continue;
         if (curPost && content) {
+          if(curApp==='bilibili'&&/^DANMAKU/i.test(line)){
+            const stream=curPost.danmaku??=[];
+            if(!stream.some(d=>d.text===content))stream.push({text:content,_floor:srcFloor});
+            continue;
+          }
           let rh = makeHash('rep', content);
           if (!curPost.replies.some(r => makeHash('rep', r) === rh)) {
             curPost.replies.push(content);
@@ -1762,7 +1768,7 @@ const chosen=targets;
   function ingestInlineBlock(rawInline, db, srcFloor,round=new Set()) {
     rawInline=plain(rawInline);
     if (!rawInline || !rawInline.trim()) return;
-    let type = 'CHAT', target = '联系人', sub = '', app = '', title = '', meta = '', body = '', msgs = [], replies = [];
+    let type = 'CHAT', target = '联系人', sub = '', app = '', title = '', meta = '', body = '', msgs = [], replies = [], danmaku=[];
     messageLines(rawInline).forEach(l => {
       let line = l.trim(); if (!line) return;
       if (/^TYPE\s*[:：]/i.test(line)) type = line.replace(/^TYPE\s*[:：]\s*/i, '').trim().toUpperCase();
@@ -1782,6 +1788,9 @@ const chosen=targets;
         if (isMe) msgs.push({ me: true, name: '我', text: p[0] || '', time: p[1] || '' });
         else msgs.push({ me: false, name: p[0] || target, text: p[1] || p[0] || '', time: p[2] || '' });
       } else if (/^(REPLY|DANMAKU)\s*[:：]/i.test(line)) {
+        if(/^DANMAKU/i.test(line)&&normalizeAppId(app)==='bilibili'){
+          danmaku.push({text:line.replace(/^DANMAKU\s*[:：]/i,'').trim(),_floor:srcFloor});return;
+        }
         replies.push(line.replace(/^(REPLY|DANMAKU)\s*[:：]\s*/i, '').trim());
       }
     });
@@ -1822,7 +1831,7 @@ const chosen=targets;
         db.seenHashes[ph] = 1;
         db.forums[fId].unshift({
           id: 'p_inl_' + (++_postSeqCounter), _seq:_postSeqCounter, hot: true, badge: '剧情热搜', title: title,
-          views: meta || '10w+', comments_count: replies.length, body: body, replies: replies, subPlatform: fId, _floor: srcFloor
+          views: meta || '', comments_count: replies.length, body: body, replies: replies, danmaku, subPlatform: normalizeAppId(app), _floor: srcFloor
         });
       }
     }
@@ -2678,32 +2687,94 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
     if(id==='twitter'&&month(db.statsSummary.time)>=202307)return ['#111','X'];
     return nativeStyles[id]||['#6379bd',catalog(db).find(a=>a.id===id)?.name||'动态'];
   }
-  function nativeHeader(id,db){
-    const [accent,title]=brand(id,db);
-    return `<header class="ip-top"><button onclick="window.KPOP_PHONE_OS.openApp('home')">‹ 桌面</button><b>${escCard(title)}</b>${id==='ins'?`<button onclick="window.KPOP_PHONE_OS.toggleInsMode()">${db.insAccountMode==='private'?'小号 ⇄':'大号 ⇄'}</button>`:editLink(id,'我的')}</header>`;
+  // These tabs filter the current round. Never turn a list index or views into chart data.
+  function track17(p,id){
+    const source=[p.title,p.body,p.badge].join(' ');
+    const rank=source.match(/(?:排名|順位|名次|当前位次)\s*[:：]?\s*(\d{1,4})|第\s*(\d{1,4})\s*[名位]|(\d{1,4})\s*위/);
+    const move=source.match(/(?:↑|↓|▲|▼|上升|下降)\s*\d{1,4}/);
+    return '<span class="v17-track">'+(rank?'#'+(rank[1]||rank[2]||rank[3]):id==='melon'?'♫':'↗')+(move?'<small>'+escCard(move[0])+'</small>':'')+'</span>';
+  }
+  const feedGroups17={
+    theqoo:['看板','HOT'],pann:['热议','热门'],instiz:['人气话题','音乐'],douban:['小组讨论','回应'],kforum:['社区','热门'],japan:['讨论串','日榜'],
+    weibo:['微博','热搜'],weverse:['Feed','艺人'],dispatch:['D 社','贴吧'],melon:['音源','直拍'],fansite:['返图','应援'],
+    universe:['Planet','私信'],kwangya:['Club','公告'],market:['小卡市场','求换'],bilibili:['视频','弹幕'],charts:['榜单','销量']
+  };
+  let return17;
+  function appBar17(id,db,tools,label){
+    const name=label||brand(id,db)[1];
+    return `<header class="ip-top v17-top"><button aria-label="返回桌面" onclick="window.KPOP_PHONE_OS.openApp('home')">‹</button><b>${escCard(name)}</b><details class="v17-more"><summary aria-label="更多操作">•••</summary><div>${tools}</div></details></header>`;
+  }
+  function appFeed17(id,db,extra='',composer=''){
+    const key=id==='ins'&&db.insAccountMode==='private'?'privateIns':id;
+    const profile=myCard(db,key)+renderPlatformProfileBanner(key,db);
+    const tools=`<input type="search" id="kp-search" class="kp-input" placeholder="搜索标题、正文、作者或评论">${renderRerollBar(id,'本次独立刷新提示词')}${extra}<button class="ip-edit" onclick="window.KPOP_PHONE_OS.openApp('favs')">收藏夹</button>`;
+    const me=`<details class="v17-me"><summary>我的</summary><div>${profile}</div></details>`;
+    const toggle=id==='ins'?`<button onclick="window.KPOP_PHONE_OS.toggleInsMode()">${key==='ins'?'大号':'小号'} ⇄</button>`:'';
+    const list=db.forums[id]||[];
+    const types=feedGroups17[id];
+    const search=types&&id!=='weibo'?`<button onclick="window.KPOP_PHONE_OS.filter17(this)">${types[1]}</button>`:'';
+    const trends=id==='weibo'?`<details><summary>热搜</summary><ol>${db.weiboHotsearch?.map(h=>'<li>'+escCard(h)+'</li>').join('')||'暂无热搜'}</ol></details>`:'';
+    const filters=`<nav class="v17-nav"><button aria-pressed="true" onclick="window.KPOP_PHONE_OS.filter17(this,true)">${types?.[0]||({xhs:'发现',ins:'动态',bubble:'消息',ufo:'来信',reddit:'讨论',twitter:'时间线',cyworld:'迷你主页',naver:'娱乐新闻',youtube:'视频',fansign:'签售现场'})[id]||'全部'}</button>${search}${trends}${toggle}${me}</nav>`;
+    const title=({bubble:'bubble · 艺人端',dispatch:'Dispatch / 贴吧',melon:'Melon',naver:'NAVER',weverse:'weverse'})[id];
+    const front=id==='weverse'||id==='universe'||id==='kwangya'?'<div class="v17-community"><b>'+escCard(db.storyProfile?.groupName||brand(id,db)[1])+'</b><small>'+({weverse:'艺人与粉丝动态',universe:'Planet',kwangya:'官方俱乐部'})[id]+'</small></div>':'';
+    return appBar17(id,db,tools,title)+front+filters+
+      (id==='fansite'?renderPlatformProfileBanner(id,db):'')+
+      renderForumPostsHTML(id,list,'暂无内容 · 点右上角 ••• 可独立刷新')+
+      '<p class="v17-none" hidden>没有匹配的内容</p>'+composer;
+  }
+  function second17(id,p){
+    const str=[p.title,p.badge,p.body].join(' ');
+    if(id==='dispatch')return p.subPlatform==='tieba'||/贴吧/.test(p.badge||'');
+    if(id==='bilibili')return !!p.danmaku?.length;
+    const rx={weverse:/艺人|artist|官方/i,instiz:/打歌|音源|音乐|专辑/,japan:/榜|oricon/i,melon:/直拍|舞蹈|互拍|challenge/i,market:/换/,charts:/销量|销售/,fansite:/应援|集资/,universe:/私信|私聊/,kwangya:/公告/};
+    if(rx[id])return rx[id].test(str);
+    if(id==='douban')return p.replies?.length>0;
+    return !!p.hot;
+  }
+  function dan17(p){
+    return (p.danmaku||[]).map(d=>'<span>'+bilingual(d.text)+'</span>').join('');
   }
   function nativeFeed(id,list){
     const db=loadDB(),key=id==='ins'&&db.insAccountMode==='private'?'privateIns':id;
     const rows=list.map((p,i)=>({p,i})).filter(({p})=>!p.ownerKey||p.ownerKey===key);
-    const byline=p=>p.ownerKey?identity(db,key):{nick:p.author||p.badge||brand(id,db)[1]};
-    const stream=['bilibili','youtube','douyin','tiktok','melon','vlive','welive'].includes(id);
-    const style=id==='xhs'?'water':stream?'video':['pann','theqoo','naver','instiz','kforum','douban'].includes(id)?'board':'timeline';
+    const style=({xhs:'water',market:'water trade',douyin:'reels',tiktok:'reels',vlive:'onair',welive:'onair',melon:'songs',charts:'songs',bilibili:'video',youtube:'video',pann:'board',theqoo:'board',kforum:'board',instiz:'board',japan:'board',douban:'groups',bubble:'letters',ufo:'mail',naver:'press',dispatch:'press',weverse:'club',universe:'club',kwangya:'club',cyworld:'diary',fansign:'signing',fansite:'station',wechat:'moments'})[id]||'timeline';
     const feed=rows.map(({p,i},order)=>{
-      const who=byline(p),count=p.replies?.length||p.comments_count||0;
-      const media=pictureText(p.body||'',id);
-      const title=`<strong>${bilingual(p.title||'动态')}</strong>`;
-      const head=`<div class="ip-by">${avatar(who)}<b>${escCard(who.nick)}</b><small>${escCard(p.views||'')}</small></div>`;
-      const text=`<div class="ip-copy">${media}</div>`;
-      const meta=`<footer>${id==='reddit'?'讨论串 · ':id==='bilibili'?'弹幕与':''}${count} 条评论　›</footer>`;
+      const who=p.ownerKey?identity(db,key):{nick:p.author||p.badge||brand(id,db)[1]};
+      const replies=Array.isArray(p.replies)?p.replies:[],num=replies.length||p.comments_count||0;
+      const title='<strong>'+bilingual(p.title||'动态')+'</strong>';
+      const text='<div class="ip-copy">'+pictureText(p.body||'',id)+'</div>';
+      const views='<small>'+escCard(p.views||'')+'</small>';
+      const head='<div class="ip-by">'+avatar(who)+'<b>'+escCard(who.nick)+'</b>'+views+'</div>';
+      const tag='<small>'+escCard(p.badge||'')+'</small>';
+      const count='<small>'+escCard(num)+'</small>';
+      const meta='<footer>'+({douban:'回应',reddit:'讨论',ufo:'回信',melon:'乐评',wechat:'回复',weverse:'留言'}[id]||'评论')+' · '+count+'　›</footer>';
+      const peek=n=>'<div class="v17-peek">'+replies.slice(0,n).map(x=>'<div>'+bilingual(x)+'</div>').join('')+'</div>';
+      const media='<div class="v17-frame">'+text+(id==='bilibili'&&p.danmaku?.length?'<div class="v17-dan">'+dan17(p)+'</div>':'')+'</div>';
       let content=head+title+text+meta;
-      if(style==='water')content=text+title+head+meta;
-      else if(style==='video')content=text+title+head+meta;
-      else if(style==='board')content=`<small>${p.hot?'HOT':String(order+1).padStart(2,'0')}　${p.badge||''}</small>${title}${meta}`;
-      else if(id==='ins')content=head+text+title+meta;
-      else if(id==='reddit')content=`<aside>▲<br>${p.views||'·'}<br>▽</aside><div>${head+title+text+meta}</div>`;
-      return `<article tabindex="0" role="button" data-post="${i}" onclick="window.KPOP_PHONE_OS.openPostDetail(${i})" onkeydown="if(event.key==='Enter')this.click()">${content}</article>`;
+      switch(style){
+        case 'letters':content='<div class="v17-letter '+(p.me||String(p.id).startsWith('p_mybub_')?'sent':'')+'">'+title+text+views+'</div>'+(replies.length?'<b>粉丝回复 · '+replies.length+'</b>'+peek(5):'');break;
+        case 'mail':content='<small>✉　来信 '+(order+1)+'</small>'+title+text+meta;break;
+        case 'reels':content=media+'<section>'+head+title+'<footer>查看评论　'+count+' ↑</footer></section>';break;
+        case 'onair':content=media+'<section><b>● LIVE</b>'+title+views+peek(4)+'</section>';break;
+        case 'songs':content=track17(p,id)+'<div>'+tag+title+'<small>'+escCard(p.author||'')+'</small>'+views+'</div><span>›</span>';break;
+        case 'video':content=media+title+head+(id==='bilibili'?'<small>弹幕 · '+(p.danmaku?.length||0)+'</small>':'')+meta;break;
+        case 'board':content='<span>'+(id==='pann'?String(order+1).padStart(2,'0'):p.hot?'HOT':tag)+'</span>'+title+views+count;break;
+        case 'groups':content=title+head+meta;break;
+        case 'water':case 'water trade':content=text+title+(id==='market'?tag:head)+meta;break;
+        case 'press':content=second17(id,p)&&id==='dispatch'?'<small>贴吧</small>'+title+meta:tag+title+text+head;break;
+        case 'club':content=head+tag+text+title+peek(1)+meta;break;
+        case 'signing':content='<small>第 '+(order+1)+' 位</small>'+head+title+text+peek(2);break;
+        case 'station':content=tag+title+text+meta;break;
+        case 'diary':content=head+text+title+peek(2);break;
+        case 'moments':content=head+title+text+peek(3)+meta;break;
+        default:
+          if(id==='ins')content=head+text+title+meta;
+          if(id==='twitter')content=head+title+text+peek(1)+meta;
+          if(id==='reddit')content='<aside>r/</aside><div>'+head+title+text+peek(2)+meta+'</div>';
+      }
+      return `<article tabindex="0" role="button" data-post="${i}" data-alt="${second17(id,p)?1:0}" onclick="window.KPOP_PHONE_OS.openPostDetail(${i})" onkeydown="if(event.key==='Enter')this.click()">${content}</article>`;
     }).join('');
-    return `<div class="ip-feed ${style}">${feed||'<p>这个账号暂无动态</p>'}</div>`;
+    return '<div class="ip-feed '+style+'">'+(feed||'<p>这个账号暂无动态</p>')+'</div>';
   }
   function roomView(app,db,chat,key){
     const wx=app==='wechat',person=identity(db,app,key),my=identity(db,app);
@@ -2742,7 +2813,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
   const pageTypes={
     weibo:['micro','微博正文','评论'],twitter:['micro','帖子','回复'],me2day:['micro','短博客','留言'],
     ins:['photo','帖子','评论'],xhs:['note','笔记','条评论'],wechat:['moment','朋友圈','回复'],
-    youtube:['film','视频','评论'],bilibili:['bili','视频详情','评论与弹幕'],douyin:['short','作品','评论'],tiktok:['short','TikTok','评论'],
+    youtube:['film','视频','评论'],bilibili:['bili','视频详情','评论'],douyin:['short','作品','评论'],tiktok:['short','TikTok','评论'],
     vlive:['live','V LIVE','实时留言'],welive:['live','Weverse Live','实时留言'],melon:['music','曲目动态','乐评'],
     reddit:['thread','讨论串','回复'],douban:['board','小组话题','回应'],theqoo:['board','HOT · 讨论','评论'],pann:['board','热议','跟帖'],
     instiz:['board','话题','回复'],kforum:['board','论坛','跟帖'],japan:['board','日圈速报','跟帖'],naver:['news','娱乐新闻','评论'],
@@ -2751,7 +2822,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
     weverse:['community','社区动态','留言'],universe:['community','社区动态','留言'],cyworld:['photo','迷你主页','访客留言']
   };
   function postDetail(id,p,i,db){
-    const [kind,label,comment]=pageTypes[id]||['community',brand(id,db)[1],'评论'];
+    const [kind,label,comment]=p.subPlatform==='tieba'?['board','贴吧','跟帖']:pageTypes[id]||['community',brand(id,db)[1],'评论'];
     const key=id==='ins'&&db.insAccountMode==='private'?'privateIns':id;
     const who=p.ownerKey?identity(db,key):{nick:p.author||brand(id,db)[1]};
     const rows=Array.isArray(p.replies)?p.replies:[];
@@ -2760,7 +2831,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
     const meta=`<div class="ip-by">${avatar(who)}<b>${escCard(who.nick)}</b><small>${escCard(p.views||'')}</small></div>`;
     const title=`<div class="ip-title">${p.badge?`<small>${escCard(p.badge)}</small> `:''}${bilingual(p.title||'动态')}</div>`;
     const body=`<div class="ip-story">${pictureText(p.body,id)||'暂无内容'}</div>`;
-    const main=({photo:meta+body+title,note:body+meta+title,film:body+title+meta,bili:body+title+meta,short:body+meta+title,live:meta+body+title,news:title+meta+body,board:title+meta+body,music:title+body+meta})[kind]||meta+title+body;
+    const main=({photo:meta+body+title,note:body+meta+title,film:body+title+meta,bili:'<div class="v17-frame">'+body+(p.danmaku?.length?'<div class="v17-dan">'+dan17(p)+'</div>':'')+'</div>'+title+meta+(p.danmaku?.length?'<details><summary>查看全部弹幕 · '+p.danmaku.length+'</summary><div class="v17-lines">'+dan17(p)+'</div></details>':''),short:body+meta+title,live:meta+body+title,news:title+meta+body,board:title+meta+body,music:title+body+meta})[kind]||meta+title+body;
     const form=mayReply(id,db)?`<div class="ip-write"><input class="kp-input" aria-label="写回复" id="kp-reply-inp-${i}" placeholder="${['ins','wechat','bubble'].includes(id)?'写回复…':'匿名小号回复…'}" onkeydown="if(event.key==='Enter'&&!event.isComposing)window.KPOP_PHONE_OS.submitBurnerReply('${id}',${i},'kp-reply-inp-${i}')"><button class="kp-btn" onclick="window.KPOP_PHONE_OS.submitBurnerReply('${id}',${i},'kp-reply-inp-${i}')">发送</button></div>`:'<div class="kp-account">仅浏览 · 账号开通后可回帖</div>';
     const comments=rows.map((r,j)=>{
       const s=String(r),match=s.match(/^([^:：<|｜\n]{1,23}?)(?:\s*[|｜]\s*|[：:](?!\d)\s*)(.+)$/s);
@@ -2776,7 +2847,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
     if (!list || list.length === 0) {
       return `<div style="padding:36px 16px;text-align:center;color:var(--kp-txt2);font-size:12px;">
         <div style="font-size:30px;margin-bottom:8px;">📭</div>
-        <div>${emptyHint || '当前平台暂无新帖，可点击上方【⚡ 调API刷】或在【🔄 刷新与风向】勾选后推进剧情'}</div>
+        <div>${emptyHint || '当前平台暂无新帖，可点击右上角【•••】或在【🔄 刷新与风向】勾选后推进剧情'}</div>
       </div>`;
     }
 
@@ -2803,7 +2874,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
           <button class="kp-btn" style="background:#fff;color:#07C160;padding:4px 9px;font-size:10.5px;" onclick="window.KPOP_PHONE_OS.openMomentPublishModal()">➕发朋友圈</button>
         </div>
         ${renderRerollBar('wechat', '🎲 刷新微信朋友圈(如:生成爸妈、国内闺蜜或内娱好友的朋友圈互动)...')}
-        ${profileShelf(db,'wechat')}${renderForumPostsHTML('wechat', db.wechatMoments || [], '暂无朋友圈动态，点右上角【➕发朋友圈】或上方【⚡ 调API刷】看看吧！')}
+        ${profileShelf(db,'wechat')}${renderForumPostsHTML('wechat', db.wechatMoments || [], '暂无朋友圈动态，点右上角【➕发朋友圈】或右上角【•••】看看吧！')}
       `;
     }
 
@@ -2828,7 +2899,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
           <button class="kp-btn" style="background:rgba(0,0,0,0.55);color:#fff;padding:4px 8px;font-size:10px;" onclick="window.KPOP_PHONE_OS.openCreateGroupModal('${appType}')">👥拉群</button>
         </div>
       </div>
-      ${myCard(db,appType)}
+      <details class="ip-tools"><summary>我的资料　•••</summary>${myCard(db,appType)}</details>
       ${isWx ? `
         <div style="padding:8px 14px;background:var(--kp-sub);border-bottom:1px solid var(--kp-border);display:flex;justify-content:space-between;align-items:center;">
           <span style="font-size:11.5px;font-weight:800;color:var(--kp-txt2);">💬 微信消息列表 (${keys.length})</span>
@@ -2892,6 +2963,68 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
   "bear": "<g transform=\"translate(0 0) scale(1)\"><circle cx=\"15\" cy=\"16\" r=\"10\" fill=\"#daa07d\" opacity=\"1\"/><circle cx=\"45\" cy=\"16\" r=\"10\" fill=\"#daa07d\" opacity=\"1\"/><circle cx=\"30\" cy=\"32\" r=\"24\" fill=\"#f1c49f\" opacity=\"1\"/><circle cx=\"30\" cy=\"37\" r=\"10\" fill=\"#fff5db\" opacity=\"1\"/><circle cx=\"20\" cy=\"28\" r=\"2.6\" fill=\"#48405c\" opacity=\"1\"/><circle cx=\"40\" cy=\"28\" r=\"2.6\" fill=\"#48405c\" opacity=\"1\"/><circle cx=\"30\" cy=\"35\" r=\"3\" fill=\"#48405c\" opacity=\"1\"/><g transform=\"translate(45 13) scale(0.6)\"><path d=\"M-2 3 Q-3 11 -10 14 M2 3 Q4 10 10 14\" fill=\"none\" stroke-width=\"7\" stroke=\"#fff\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M-2 3 Q-3 11 -10 14 M2 3 Q4 10 10 14\" fill=\"none\" stroke-width=\"4\" stroke=\"#ff91bb\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M0 0C-23 -21 -23 19 0 3C23 19 23 -21 0 0Z\" fill=\"#ffaacb\" stroke-width=\"1.7\" stroke=\"#fff\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M-9 0L9 0\" fill=\"none\" stroke-width=\"2\" stroke=\"#ed78a4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"0\" cy=\"1\" r=\"4.8\" fill=\"#fff\" opacity=\"1\"/><circle cx=\"0\" cy=\"1\" r=\"3.8\" fill=\"#ff83ae\" opacity=\"1\"/></g></g>",
   "bow": "<g transform=\"translate(30 27) scale(1.65)\"><path d=\"M-2 3 Q-3 11 -10 14 M2 3 Q4 10 10 14\" fill=\"none\" stroke-width=\"7\" stroke=\"#fff\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M-2 3 Q-3 11 -10 14 M2 3 Q4 10 10 14\" fill=\"none\" stroke-width=\"4\" stroke=\"#ff91bb\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M0 0C-23 -21 -23 19 0 3C23 19 23 -21 0 0Z\" fill=\"#ffaacb\" stroke-width=\"1.7\" stroke=\"#fff\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M-9 0L9 0\" fill=\"none\" stroke-width=\"2\" stroke=\"#ed78a4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"0\" cy=\"1\" r=\"4.8\" fill=\"#fff\" opacity=\"1\"/><circle cx=\"0\" cy=\"1\" r=\"3.8\" fill=\"#ff83ae\" opacity=\"1\"/></g>"
 };
+  // Locally drawn marks, no third-party image requests.
+  const glyphs={
+    wechat:['#07bf62','<path d="M22 30C4 33 1 11 19 10Q30 9 33 20Q20 18 21 29L12 34L14 29Z"/><path d="M34 38Q21 39 23 28T39 23Q47 29 40 36L41 40Z"/><g fill="var(--cut)"><circle cx="14" cy="18" r="1.7"/><circle cx="24" cy="18" r="1.7"/><circle cx="29" cy="29" r="1.4"/><circle cx="37" cy="29" r="1.4"/></g>'],
+    kakao:['#fee500','<path d="M24 9C2 9 1 30 16 34L13 41L23 35C47 36 48 9 24 9"/><text x="24" y="26" fill="var(--cut)" text-anchor="middle" font-size="10" font-weight="900">TALK</text>','#321d1b'],
+    ins:['radial-gradient(circle at 20% 95%,#ffe25b,#f83647 40%,#ba2689 65%,#5943c8)','<g stroke="currentColor" fill="none" stroke-width="3"><rect x="9" y="9" width="30" height="30" rx="9"/><circle cx="24" cy="24" r="7"/></g><circle cx="33" cy="15" r="2"/>'],
+    youtube:['#fff','<rect x="5" y="12" width="38" height="25" rx="7"/><path fill="var(--cut)" d="M21 18L32 24L21 31Z"/>','#f00'],
+    bilibili:['#fb7299','<path fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round" d="M16 9l5 5m11-5-5 5M14 15h20q5 0 5 5v12q0 5-5 5H14q-5 0-5-5V20q0-5 5-5M18 23v5m12-5v5"/>'],
+    twitter:['#050505','<path d="M9 10h9l21 28h-9ZM38 10L10 38" stroke="currentColor" stroke-width="2.5" fill="none"/>'],
+    bird:['#1da1f2','<path d="M40 11l-5 2q-10-6-12 6Q14 19 8 12q-2 6 3 10l-3-1q0 6 6 8h-3q2 4 7 4L7 36Q35 44 38 18l4-4-5 1Z"/>'],
+    douyin:['#101015','<path d="M24 9h6q1 7 9 8v6q-6 0-9-3v11a10 10 0 1 1-13-10v6a4 4 0 1 0 7 4Z"/>'],
+    weibo:['#fff','<path d="M7 25Q19 7 25 14L24 19Q35 15 34 23C47 28 31 42 17 38Q4 36 7 25"/><ellipse cx="22" cy="29" rx="11" ry="7" fill="var(--cut)"/><circle cx="21" cy="29" r="5" fill="var(--eye)"/><circle cx="19" cy="28" r="1.6" fill="var(--cut)"/><path d="M29 9Q41 8 41 20M29 14Q36 13 36 20" fill="none" stroke="var(--ray)" stroke-width="3"/>','#e32724'],
+    melon:['#04ce62','<circle cx="22" cy="27" r="12" stroke="currentColor" fill="none" stroke-width="5"/><path d="M26 14q0-10 14-8-2 10-14 8"/>'],
+    bubble:['#9d71e7','<path d="M23 9C3 9 2 32 19 35L17 41L28 35C46 32 44 9 23 9"/><g fill="var(--cut)"><circle cx="16" cy="22" r="2"/><circle cx="24" cy="22" r="2"/><circle cx="32" cy="22" r="2"/></g>'],
+    reddit:['#ff4500','<ellipse cx="24" cy="28" rx="16" ry="11"/><circle cx="9" cy="24" r="4"/><circle cx="39" cy="24" r="4"/><path d="M24 18l3-10 9 2" stroke="currentColor" stroke-width="2" fill="none"/><circle cx="36" cy="10" r="3"/><g fill="var(--cut)"><circle cx="18" cy="27" r="2.5"/><circle cx="30" cy="27" r="2.5"/></g><path d="M19 33q5 4 10 0" fill="none" stroke="var(--cut)" stroke-width="1.6"/>'],
+    weverse:['#00ada1','<path d="M9 19q5 25 15 0t14 4q-5 18-13-4t-16 0" fill="none" stroke="currentColor" stroke-width="5"/>'],
+    wardrobe:['#9b69eb','<path d="M20 14a5 5 0 1 1 4 5v4L8 33q-2 3 2 3h28q4 0 2-3L24 23" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>']
+  };
+  glyphs.tiktok=glyphs.douyin;
+  const wordmarks={xhs:['#fe2541','小红书'],pann:['#e63146','Pann'],theqoo:['#304e86','theqoo'],naver:['#03c75a','N'],douban:['#00b650','豆'],instiz:['#08a875','i'],dispatch:['#1e2133','D'],ufo:['#734ace','UFO'],vlive:['#00cfe3','V'],welive:['#15968a','LIVE'],me2day:['#6574b8','me²'],cyworld:['#ed7924','cy'],kwangya:['#292936','K'],universe:['#6d52ce','U'],japan:['#bc455f','JP'],kforum:['#4467ac','KR'],fansign:['#956bd8','签'],market:['#db668c','卡'],fansite:['#e34991','站'],charts:['#615cef','▲']};
+  function icon17(id,original,date){
+    const key=id==='twitter'&&month(date)&&month(date)<202307?'bird':id;
+    const mark=glyphs[key],word=wordmarks[key];
+    const native=original&&!!(mark||word);
+    const color=native?(mark?.[0]||word[0]):'',ink=native&&mark?.[2]||'#fff';
+    const cut=native?(key==='youtube'||key==='weibo'?'#fff':key==='ins'?'#ae2874':color):'var(--ts-icon,#4673b9)';
+    const shadow=native&&['douyin','tiktok'].includes(key)?'filter:drop-shadow(-1.3px -1px #24f4ee) drop-shadow(1.3px 1px #fe2858);':'';
+    const style=shadow+'--cut:'+cut+';--ray:'+(native?'#ff9100':'white')+';--eye:'+(native?'#171717':'white')+';color:'+ink;
+    const shape=mark?.[1]||(word?'<text x="24" y="'+(word[1].length===1?33:29)+'" text-anchor="middle" font-family="sans-serif" font-weight="900" font-size="'+Math.min(28,38/word[1].length)+'">'+word[1]+'</text>':'<path d="'+skyPaths[skyIcons[id]||15]+'" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.8"/>');
+    return {bg:native?'style="background:'+color+'"':'',svg:'<svg viewBox="0 0 48 48" aria-hidden="true" fill="currentColor" style="'+style+'">'+shape+'</svg>'};
+  }
+  const hex17=v=>typeof v==='string'&&/^#[a-f0-9]{6}$/i.test(v);
+  function brightness17(v){
+    return v.slice(1).match(/../g).reduce((sum,h,i)=>{
+      const x=parseInt(h,16)/255;
+      return sum+[.2126,.7152,.0722][i]*(x<=.04045?x/12.92:((x+.055)/1.055)**2.4);
+    },0);
+  }
+  function tone17(st){
+    const night=st.themePreset==='dark';
+    const key=st.skyUI==='off'?'classic':st.wardrobe?.id||'default';
+    const theme=st.inkPairs?.[key]||{};
+    const slot=night?'night':'day',ink=theme[slot];
+    const fallback=night?'#f4f7ff':'#24354e';
+    const color=hex17(ink)?ink:fallback;
+    const L=brightness17(color),ratio=night?(L+.05)/(.05+brightness17('#202432')):(brightness17('#f3f4f6')+.05)/(L+.05);
+    return {key,slot,color,custom:hex17(ink),ratio};
+  }
+  function tonePicker17(st){
+    const sample=night=>{
+      const v=tone17({...st,themePreset:night?'dark':'skyblue'});
+      return '<div class="v17-swatch"><label style="background:'+(night?'#202432':'#fff')+';color:'+v.color+'"><input aria-label="'+(night?'夜间':'日间')+'字体颜色" type="color" value="'+v.color+'" onchange="window.KPOP_PHONE_OS.setInk17(\''+v.slot+'\',this.value)">'+(night?'夜间':'日间')+' · 蓝色时刻</label><button type="button" onclick="window.KPOP_PHONE_OS.setInk17(\''+v.slot+'\',null)">恢复</button></div>'+(v.ratio<4.5?'<small>对比偏低，桌面将自动适配底色，应用正文使用易读色。</small>':'');
+    };
+    return '<div class="v17-ink"><b>字体颜色 · '+(collections[tone17(st).key]?.[0]||'当前桌面')+'</b>'+sample(false)+sample(true)+'<small>每套主题在本机分别保存。聊天气泡和特殊底色保留独立配色。</small></div>';
+  }
+  function paintInk17(dev,st){
+    const v=tone17(st),bright=brightness17(v.color)>.179;
+    dev.classList.toggle('v17-custom',v.custom);
+    dev.classList.toggle('v17-readable',v.custom&&v.ratio>=4.5);
+    dev.style.setProperty('--v17-ink',v.color);
+    dev.style.setProperty('--v17-pad',bright?'#000000':'#ffffff');
+    dev.style.setProperty('--v17-edge',bright?'#ffffff30':'#0000001c');
+  }
   const skyPaths = [
   "用",
   "M12 19 H36 M19 19 V14 Q19 11 24 11 T29 14 V19 M10 20 Q10 17 14 17 H34 Q38 17 38 21 V33 Q38 36 34 36 H14 Q10 36 10 33Z M10 24 Q24 31 38 24 M24 26 V30",
@@ -2922,12 +3055,12 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
   }
   // Theme packs contain only choices from local palettes. No imported HTML, CSS or URLs.
   const collections={
-    sky:['晴空碎钻','✦','rabbit','round','skyblue','#3476be','#7ecdfc','#ffe0f4','#1d285b','#5b548c','33%'],
+    sky:['晴空碎钻','✦','rabbit','round','skyblue','#3476be','#7ecdfc','#ffe0f4','#1d285b','#5b548c','40%'],
     berry:['草莓奶霜','♡','rabbit','round','sakura','#b43863','#ff8eb2','#ffeedb','#451733','#893d60','50%'],
-    lilac:['香芋星云','✧','bear','serif','iceglass','#7046bb','#c1a0ff','#ffe2fc','#211337','#634594','24%'],
+    lilac:['香芋星云','✧','bear','serif','iceglass','#7046bb','#c1a0ff','#ffe2fc','#211337','#634594','40%'],
     cream:['奶油小猫','ฅ','cat','round','iceglass','#98512b','#ffbe82','#fff4da','#322134','#785045','42%'],
     tide:['深海月光','☾','none','serif','skyblue','#13648e','#34bdbc','#c3f6ff','#051731','#135071','50%'],
-    ink:['极简黑白','◒','none','clean','iceglass','#292929','#b9b9b9','#fafafa','#101010','#434343','17%']
+    ink:['极简黑白','◒','none','clean','iceglass','#292929','#b9b9b9','#fafafa','#101010','#434343','50%']
   };
   const faces={round:'IdolRound, sans-serif',serif:'Georgia, "Songti SC", serif',clean:'system-ui, sans-serif'};
   let fitting=null;
@@ -2960,21 +3093,26 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
     const btn=(title,code)=>'<button type="button" onclick="window.KPOP_PHONE_OS.'+code+'">'+title+'</button>';
     const current=validPack(st.wardrobe)?st.wardrobe:null;
     const cards=Object.entries(collections).map(([id,c])=>{
+      const mini=['wechat','ins','youtube'].map(key=>{
+        const item=icon17(key,id==='ink','');
+        return '<em '+item.bg+'>'+item.svg+'</em>';
+      }).join('');
       const vars=Object.entries(artVars(pack(id),st.themePreset==='dark')).map(([k,v])=>k+':'+v).join(';').replaceAll('"','&quot;');
-      return '<button class="ts-tile" style="'+vars+'" onclick="window.KPOP_PHONE_OS.trySkin(\''+id+'\')"><span class="ts-print"><strong>09:41</strong>'+skyPet(c[2])+'<span>'+c[1]+'</span><i></i></span><b>'+c[0]+'</b><small>'+(current?.id===id?'使用中':'试穿 ›')+'</small></button>';
+      return '<button class="ts-tile" style="'+vars+'" onclick="window.KPOP_PHONE_OS.trySkin(\''+id+'\')"><span class="ts-print"><strong>09:41</strong>'+skyPet(c[2])+'<span>'+c[1]+'</span><i>'+mini+'</i></span><b>'+c[0]+'</b><small>'+(current?.id===id?'使用中':'试穿 ›')+'</small></button>';
     }).join('');
     return '<section class="ts-shop"><div class="ts-line">'+btn('‹ 桌面',"openApp('home')")+btn('日夜','cycleThemePreset()')+'</div><h2>主题商店 ✦</h2><p>点一款试穿，预览桌面和锁屏。应用后可恢复原样。</p><div class="ts-grid">'+cards+'</div>'+
-      (current?btn('恢复换装前的外观','resetSkin()'):'')+
+      tonePicker17(st)+(current?btn('恢复换装前的外观','resetSkin()'):'')+
       '<details><summary>分享与导入主题</summary><p>复制下方主题码分享，或粘贴朋友的主题码后预览。只包含配色、图标、字体和伙伴。</p><textarea id="ts-code" aria-label="主题码" rows="4" onclick="this.select()">'+(current?JSON.stringify({...pack(current.id),icons:current.icons,font:current.font,pet:st.skyPet}):'')+'</textarea>'+btn('导入预览','readSkin()')+'</details></section>';
   }
-  function fitBar(){
+  function fitBar(preview){
     const opts=(dict,key)=>Object.entries(dict).map(([id,label])=>'<option value="'+id+'" '+(fitting[key]===id?'selected':'')+'>'+label+'</option>').join('');
     const select=(name,key,dict)=>'<label>'+name+'<select onchange="window.KPOP_PHONE_OS.tuneSkin(\''+key+'\',this.value)">'+opts(dict,key)+'</select></label>';
     return '<div class="ts-fit"><div class="ts-line"><button onclick="window.KPOP_PHONE_OS.openApp(\'wardrobe\')">取消</button><b>'+collections[fitting.id][0]+'</b><button onclick="window.KPOP_PHONE_OS.applySkin()">应用</button></div><div class="ts-line"><button onclick="window.KPOP_PHONE_OS.tuneSkin(\'lock\')">'+(fitting.lock?'看桌面':'看锁屏')+'</button><button onclick="window.KPOP_PHONE_OS.tuneSkin(\'night\')">'+(fitting.night?'看日间':'看夜间')+'</button><details><summary>搭配</summary>'+
-    select('伙伴','pet',skyPets)+select('字体','font',{round:'圆体',serif:'衬线',clean:'简洁'})+select('图标','icons',Object.fromEntries(Object.entries(collections).map(([id,c])=>[id,c[0]])))+'</details></div></div>';
+    select('伙伴','pet',skyPets)+select('字体','font',{round:'圆体',serif:'衬线',clean:'简洁'})+select('图标','icons',Object.fromEntries(Object.entries(collections).map(([id,c])=>[id,id==='ink'?'原色图标':c[0]])))+tonePicker17(preview)+'</details></div></div>';
   }
   function dressed(st,p,night){
-    return {...st,skyUI:'on',skyPet:p.pet,wardrobe:{...pack(p.id),pet:p.pet,font:p.font,icons:p.icons},skyDay:collections[p.id][3],themePreset:night?'dark':collections[p.id][3],usePersonalPaper:false};
+    const inkPairs=p.colors?{...st.inkPairs,[p.id]:p.colors}:st.inkPairs;
+    return {...st,inkPairs,skyUI:'on',skyPet:p.pet,wardrobe:{...pack(p.id),pet:p.pet,font:p.font,icons:p.icons},skyDay:collections[p.id][3],themePreset:night?'dark':collections[p.id][3],usePersonalPaper:false};
   }
   function skySettings(st){
     const select=(key,label,values)=>'<label class="sg-line">'+label+'<select class="kp-input" onchange="window.KPOP_PHONE_OS.skySet(\''+key+'\',this.value)">'+Object.entries(values).map(([id,name])=>'<option value="'+id+'" '+(String(st[key])===id?'selected':'')+'>'+name+'</option>').join('')+'</select></label>';
@@ -2987,10 +3125,11 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
   let skyPaper='';
   try{const s=localStorage.getItem('idol_dev_sky_wall');if(/^data:image\/(?:webp|png|jpeg);base64,[a-zA-Z0-9+/=]+$/.test(s))skyPaper=s}catch{}
   function skyStyle(dev,st,shown){
+    paintInk17(dev,st);
     const skin=validPack(st.wardrobe)&&st.skyUI!=='off';
     dev.classList.toggle('ts-active',!!skin);
     dev.classList.toggle('ts-wall',!!skin&&!(skyPaper&&st.usePersonalPaper));
-    dev.classList.toggle('ts-ink',!!skin&&st.wardrobe.id==='ink');
+    dev.classList.toggle('ts-ink',!!skin&&st.wardrobe.icons==='ink');
     if(skin)for(const [k,v] of Object.entries(artVars(st.wardrobe,st.themePreset==='dark')))dev.style.setProperty(k,v);
     dev.classList.toggle('sg-shell',shown);
     dev.classList.toggle('sg-sweet',st.skyUI!=='off');
@@ -3020,9 +3159,9 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
     const action=id=>id==='secret_forest'?'data-kp-forest="open"':`onclick="window.KPOP_PHONE_OS.openApp('`+id+`')"`;
     function tile(id,i,short=false){
       const n=id==='sky_notes'?total(pending.map(a=>a.id)):folders[id]?total(folders[id]):count(id);
-      const glyph=skyPaths[skyIcons[id]];
-      const icon=glyph?'<svg viewBox="0 0 48 48" aria-hidden="true"><path d="'+glyph+'" fill="none" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.8"/></svg>':escCard(name(id).slice(0,2));
-      return '<button type="button" class="sg-tile" aria-label="'+escCard(name(id))+'" '+action(id)+'><span class="sg-ico sg-c'+(i%5)+'">'+icon+(i%4===0?skyPet('bow'):'')+(n?'<b>'+(n>99?'99+':n)+'</b>':'')+'</span>'+(short?'':'<span>'+escCard(name(id))+'</span>')+'</button>';
+      const native=st.wardrobe?.icons==='ink';
+      const mark=icon17(id,native,db.statsSummary.time);
+      return '<button type="button" class="sg-tile" aria-label="'+escCard(name(id))+'" '+action(id)+'><span class="sg-ico sg-c'+(i%5)+'" '+mark.bg+'>'+mark.svg+(!native&&i%4===0?skyPet('bow'):'')+(n?'<b>'+(n>99?'99+':n)+'</b>':'')+'</span>'+(short?'':'<span>'+escCard(name(id))+'</span>')+'</button>';
     }
     const time=escCard(String(stat.time).match(/(?:[01]?\d|2[0-3])[:：][0-5]\d/)?.[0]||"—"),date=escCard(String(stat.time).replace(/(?:[01]?\d|2[0-3])[:：][0-5]\d/,'').trim());
     const row=a=>{
@@ -3076,7 +3215,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
       const preview=fitting?dressed(st,fitting,fitting.night):st;
       applyThemeAndCustomCSS(preview);skyStyle(dev,preview,!!fitting);
       bodyEl.ontouchstart=bodyEl.ontouchend=null;
-      bodyEl.innerHTML=fitting?fitBar()+'<div inert class="ts-preview">'+skyRender(db,preview,fitting.lock?'sky_lock':'home')+'</div>':renderShop(st);
+      bodyEl.innerHTML=fitting?fitBar(preview)+'<div inert class="ts-preview">'+skyRender(db,preview,fitting.lock?'sky_lock':'home')+'</div>':renderShop(st);
       queueEl.innerHTML='';return;
     }
     const shell=!confiscated&&st.skyUI!=='off'&&skyPages.includes(currentView);
@@ -3399,9 +3538,11 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
           <div style="font-size:13px;font-weight:900;">💼 通告工作台 & HANA银行</div>
           <div style="font-size:11px;font-weight:800;">💰 ${db.statsSummary.cash}</div>
         </div>
+        <nav class="v17-nav"><button aria-pressed="true" onclick="window.KPOP_PHONE_OS.workTab17(this,0)">待处理</button><button onclick="window.KPOP_PHONE_OS.workTab17(this,1)">已接行程</button><button onclick="window.KPOP_PHONE_OS.workTab17(this,2)">银行</button></nav>
+        <section class="v17-work">
         ${renderRerollBar('work', '🎲 刷新通告(如:让经纪人发来高奢品牌看秀或女主试镜邀约)...')}
         <div style="padding:12px;">
-          <div style="font-size:12px;font-weight:900;margin-bottom:8px;color:var(--kp-acc);">💳 快捷公关与形象投资（点击加入待注入队列）</div>
+          <details class="v17-cost"><summary>公关与形象投资</summary><div style="font-size:12px;font-weight:900;margin-bottom:8px;color:var(--kp-acc);">💳 快捷公关与形象投资（点击加入待注入队列）</div>
           <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:7px;margin-bottom:8px;">
             <button class="kp-btn sec" onclick="window.KPOP_PHONE_OS.quickSpendAction('花钱撤黑热搜/压下D社偷拍','消耗现金流大幅降低绯闻风险与恶评')">💸 撤热搜/压D社爆料</button>
             <button class="kp-btn sec" onclick="window.KPOP_PHONE_OS.quickSpendAction('预约清潭洞顶级皮肤管理与私服造型','提升容貌/时尚感与状态')">💆‍♀️ 清潭洞皮肤管理</button>
@@ -3409,7 +3550,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
             <button class="kp-btn sec" onclick="window.KPOP_PHONE_OS.quickSpendAction('购买营销号正面神颜通稿安利','提升路人缘与知名度')">📢 买神颜营销通稿</button>
           </div>
           <button class="kp-btn" style="width:100%;margin-bottom:14px;padding:8px 10px;font-size:11.5px;" onclick="window.KPOP_PHONE_OS.openCustomSpendModal()">✨ 自定义花钱 / 斥资公关 / 送礼 / 投资 (自由输入)</button>
-          <div style="font-size:12px;font-weight:900;margin-bottom:6px;">📋 经纪人发来的通告与行程邀约 (${db.workList.length})</div>
+          </details><div style="font-size:12px;font-weight:900;margin-bottom:6px;">📋 经纪人发来的通告与行程邀约 (${db.workList.length})</div>
           ${db.workList.length === 0 ? '<div style="font-size:11.5px;color:var(--kp-txt2);padding:16px;text-align:center;">暂无待处理通告，可在上方点【⚡ 调API刷】获取新通告</div>' : db.workList.map((w, idx) => `
             <div class="kp-post-card" style="margin:0 0 8px;padding:11px 13px;">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
@@ -3423,6 +3564,10 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
               </div>
             </div>
           `).join('')}
+        </div></section><section class="v17-work" hidden>
+          ${acceptedJobs(db).map(w=>'<article class="kp-post-card"><b>'+escCard(w.title)+'</b><p>'+escCard(w.desc||w.note)+'</p></article>').join('')||'暂无已接行程'}
+          <button class="kp-btn" onclick="window.KPOP_PHONE_OS.openApp('calendar')">前往日历</button>
+        </section><section class="v17-work" hidden>
           ${(() => {
             return `${computeAssetDashboard(db)}
               <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 6px;">
@@ -3436,7 +3581,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
               <span style="font-weight:900;color:${String(b.amount).includes('-')?'#e11d48':'#059669'};">${b.amount}</span>
             </div>
           `).join('')}
-        </div>
+        </section>
       `;
     }
     // 7. INSTAGRAM APP
@@ -3444,11 +3589,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
       db.unread.ins = 0; saveDB(db); updateFloatingBadge(db);
       const isPriv = db.insAccountMode === 'private';
       const insKey=isPriv?'privateIns':'ins';
-      bodyEl.innerHTML = `
-        ${nativeHeader('ins',db)}
-        ${myCard(db,insKey)}
-        ${renderPlatformProfileBanner(insKey,db)}
-        <div ${db.storyProfile?.accounts?.[insKey]?.opened?'':'hidden'} style="padding:10px 12px;background:var(--kp-sub);border-bottom:1px solid var(--kp-border);">
+      bodyEl.innerHTML = appFeed17('ins',db,'',`<details class="v17-compose" ${db.storyProfile?.accounts?.[insKey]?.opened?'':'hidden'}><summary>＋ 发布动态</summary><div ${db.storyProfile?.accounts?.[insKey]?.opened?'':'hidden'} style="padding:10px 12px;background:var(--kp-sub);border-bottom:1px solid var(--kp-border);">
           <div style="display:flex;gap:5px;flex-wrap:wrap;">
             <select class="kp-input" id="kp-ins-tag" style="flex:0 0 auto;width:auto;">
               ${isPriv
@@ -3459,52 +3600,30 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
             <input class="kp-input" id="kp-ins-inp" placeholder="输入配图描述与文案..." />
             <button class="kp-btn" onclick="window.KPOP_PHONE_OS.publishInsPost()">发布</button>
           </div>
-        </div>
-        ${renderRerollBar('ins', '🎲 重Roll Ins评论区(如:让绯闻男爱豆手滑点赞或圈内好友排队评论)...')}
-        ${renderForumPostsHTML('ins', db.forums.ins, '暂无动态')}
-      `;
+        </div></details>`);
     }
     // 8. BUBBLE & UFO TOWN APP
     else if (currentView === 'bubble') {
       db.unread.bubble = 0; saveDB(db); updateFloatingBadge(db);
-      bodyEl.innerHTML = `
-        <div class="kp-app-topbar" style="background:var(--kp-head);color:#fff;">
-          <div class="kp-back-btn" style="color:#fff;" onclick="window.KPOP_PHONE_OS.openApp('home')">◀ 桌面</div>
-          <div style="font-size:13px;font-weight:900;">🫧 Dear.U Bubble & 📟 UFO短信</div>
-          <span style="font-size:10.5px;">消息广场</span>
-        </div>
-        ${myCard(db,'bubble')}${renderPlatformProfileBanner('bubble',db)}
-        <div style="padding:9px 12px;background:var(--kp-sub);display:${db.storyProfile?.accounts?.bubble?.opened?'flex':'none'};gap:6px;align-items:center;">
+      bodyEl.innerHTML = appFeed17('bubble',db,'',`<div class="v17-send"><div style="padding:9px 12px;background:var(--kp-sub);display:${db.storyProfile?.accounts?.bubble?.opened?'flex':'none'};gap:6px;align-items:center;">
           <select class="kp-input" id="kp-bub-style" style="width:auto;flex:0 0 auto;">
             <option value="甜美撒娇营业">🥰 甜美撒娇</option>
             <option value="傲娇毒舌反差(二代UFO风)">😼 傲娇毒舌</option>
             <option value="深夜感性哄睡/推歌">🌙 深夜哄睡</option>
             <option value="剧透新歌/分享美食自拍">📸 自拍日常</option>
           </select>
-          <input class="kp-input" id="kp-bub-inp" placeholder="给订阅粉丝发泡泡/翻牌UFO短信..." />
+          <input class="kp-input" id="kp-bub-inp" placeholder="给订阅粉丝写消息…" />
           <button class="kp-btn" onclick="window.KPOP_PHONE_OS.sendBubbleMsg()">发送</button>
-        </div>
-        ${renderRerollBar('bubble', '🎲 重Roll粉丝泡泡回复...')}
-        ${renderForumPostsHTML('bubble', db.forums.bubble, '暂无泡泡消息')}
-      `;
+        </div></div>`);
     }
     // 9. MELON & FANCAM & CHALLENGE APP
     else if (currentView === 'melon') {
       db.unread.melon = 0; saveDB(db); updateFloatingBadge(db);
-      bodyEl.innerHTML = `
-        <div class="kp-app-topbar" style="background:var(--kp-head);color:#fff;">
-          <div class="kp-back-btn" style="color:#fff;" onclick="window.KPOP_PHONE_OS.openApp('home')">◀ 桌面</div>
-          <div style="font-size:13px;font-weight:900;">🍈 Melon音源 · 直拍 · 互Cha</div>
-          <span>📊 实时榜</span>
-        </div>
-        <div style="padding:9px 12px;background:var(--kp-sub);border-bottom:1px solid var(--kp-border);display:flex;flex-wrap:wrap;gap:6px;">
+      bodyEl.innerHTML = appFeed17('melon',db,`<div style="padding:9px 12px;background:var(--kp-sub);border-bottom:1px solid var(--kp-border);display:flex;flex-wrap:wrap;gap:6px;">
           <input class="kp-input" id="kp-cha-target" placeholder="输入想约拍舞蹈Challenge的前后辈名字(或留空自己Cha)..." />
           <button class="kp-btn" onclick="window.KPOP_PHONE_OS.startDanceChallenge()">💃 发起Challenge</button>
           <button class="kp-btn sec" onclick="window.KPOP_PHONE_OS.openLiveStreamModal()">🔴 开启直播/签售</button>
-        </div>
-        ${myCard(db,'melon')}${renderRerollBar('melon', '🎲 重Roll音源与直拍数据...')}
-        ${renderForumPostsHTML('melon', db.forums.melon, '暂无回归音源与直拍数据，可点击上方刷新或发起舞蹈Challenge！')}
-      `;
+        </div>`);
     }
     // 10. FAVORITES APP
     else if (currentView === 'favs') {
@@ -3538,7 +3657,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
           <button class="kp-btn" style="background:rgba(255,255,255,0.25);padding:3px 9px;" onclick="window.KPOP_PHONE_OS.saveSettingsFromUI()">💾 保存</button>
         </div>
         <div style="padding:12px;display:flex;flex-direction:column;gap:10px;font-size:12px;">
-          ${accountPanel(db)}${lifeOptions(db)}${skySettings(st)}
+          ${skySettings(st)}${tonePicker17(st)}${accountPanel(db)}${lifeOptions(db)}
           <!-- Theme & Custom CSS Card -->
           <div class="kp-post-card" style="margin:0;padding:12px;display:flex;flex-direction:column;gap:8px;">
             <div style="font-weight:900;color:var(--kp-acc);">🎨 界面主题预设 & 自定义 CSS</div>
@@ -3625,24 +3744,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
     // 12. GENERIC FORUM APPS (TheQoo, Pann, Weibo, XHS, Fansite, Dispatch)
     else {
       db.unread[currentView] = 0; saveDB(db); updateFloatingBadge(db);
-      const appMeta = catalog(db).find(a => a.id === currentView) || { name: currentView, icon: '📱', color: 'var(--kp-head)', textColor: '#fff' };
-      const hsBar = (currentView === 'weibo' && db.weiboHotsearch && db.weiboHotsearch.length)
-        ? `<div style="padding:9px 14px;background:var(--kp-sub);color:var(--kp-txt);font-size:11px;border-bottom:1px solid var(--kp-border);">
-            <div style="font-weight:900;color:#ea580c;margin-bottom:4px;">🔥 微博实时热搜榜</div>
-            <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:4px;">
-              ${db.weiboHotsearch.map(h => `<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${h}</span>`).join('')}
-            </div>
-          </div>`
-        : '';
-      bodyEl.innerHTML = `
-        ${nativeHeader(currentView,db)}
-        ${myCard(db,currentView)}
-        ${renderPlatformProfileBanner(currentView, db)}
-        ${hsBar}
-        <input type="search" id="kp-search" class="kp-input" placeholder="搜索当前平台的标题、正文与评论">
-        ${renderRerollBar(currentView, `🎲 输入【${appMeta.name}】重Roll提示词...`)}
-        ${renderForumPostsHTML(currentView, db.forums[currentView] || [])}
-      `;
+      bodyEl.innerHTML=appFeed17(currentView,db);
     }
 
     if(['bubble','melon','ins'].includes(currentView)&&db.unread[currentView]){
@@ -3652,13 +3754,13 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
     const thread=bodyEl.querySelector('.ip-thread');
     if(thread)thread.scrollTop=thread.scrollHeight;
     const search=bodyEl.querySelector('#kp-search');
-    if(search) search.oninput=()=>{
-      const q=search.value.trim().toLowerCase();
-      bodyEl.querySelectorAll('[data-post]').forEach(el=>{
-        const p=db.forums[currentView][Number(el.dataset.post)];
-        el.hidden=![p.title,p.body,...(p.replies||[])].join(' ').toLowerCase().includes(q);
+    if(search){
+      search.oninput=()=>window.KPOP_PHONE_OS.filter17(null);
+      const popups=bodyEl.querySelectorAll('.v17-more,.v17-nav>details');
+      popups.forEach(popup=>popup.ontoggle=()=>{
+        if(popup.open)popups.forEach(other=>{if(other!==popup)other.open=false});
       });
-    };
+    }
     queueEl.innerHTML = renderQueueBarHTML(db);
   }
 
@@ -3733,8 +3835,8 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
       if(body)body.scrollTop=0;
     }catch(error){
       currentView='home';
-      console.error('[Idol Phone 0.16.0] secret_forest',error);
-      const msg='秘密森林 0.16.0 · '+String(error?.message||error).slice(0,110);
+      console.error('[Idol Phone 0.17.0] secret_forest',error);
+      const msg='秘密森林 0.17.0 · '+String(error?.message||error).slice(0,110);
       const status=HOST_DOC.getElementById('idol-status');
       if(status)status.textContent=msg;
       showToast(msg);
@@ -3845,7 +3947,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
   }
 
   window.KPOP_PHONE_OS = HOST_WIN.KPOP_PHONE_OS = {
-    _initialized: true, runtimeVersion:"0.16.0",configurePhone, openForest,
+    _initialized: true, runtimeVersion:"0.17.0",configurePhone, openForest,
     mountDOM,
     openPhone,
     closePhone,
@@ -3912,9 +4014,29 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
       saveDB(db);renderPhoneView();
     },
 
+    setInk17(slot,value){
+      if(!['day','night'].includes(slot)||value!==null&&!hex17(value))return;
+      const st=loadSettings(),key=fitting?.id||tone17(st).key;
+      const colors={...(fitting?.colors||st.inkPairs?.[key])};
+      if(value===null)delete colors[slot];else colors[slot]=value;
+      if(fitting){
+        fitting.colors=colors;
+        renderPhoneView();
+        const d=HOST_DOC.querySelector?.('.ts-fit details');if(d)d.open=true;
+      }else{
+        st.inkPairs={...st.inkPairs,[key]:colors};
+        saveSettings(st);
+        if(loadSettings().inkPairs?.[key]?.[slot]!==colors[slot])return showToast('字色未保存，请检查本机空间');
+        const panel=HOST_DOC.querySelector?.('#kp-device-root .v17-ink');
+        if(panel)panel.outerHTML=tonePicker17(st);
+        const dev=HOST_DOC.getElementById('kp-device-root');if(dev)paintInk17(dev,st);
+      }
+    },
     trySkin(id){
       if(!Object.hasOwn(collections,id))return;
-      fitting={...pack(id),night:loadSettings().themePreset==='dark',lock:false};
+      const prefs=loadSettings();
+      const p=validPack(prefs.wardrobe)&&prefs.wardrobe.id===id?{...prefs.wardrobe,pet:prefs.skyPet}:pack(id);
+      fitting={...p,night:prefs.themePreset==='dark',lock:false};
       currentView='wardrobe';renderPhoneView();
       HOST_DOC.getElementById('kp-body-container').scrollTop=0;
     },
@@ -3943,8 +4065,9 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
         st.beforeSkin={skyUI,skyPet,skyTint,skyDay,themePreset,usePersonalPaper};
       }
       const next=dressed(st,fitting,fitting.night);
+      if(st.wardrobe?.id===fitting.id)next.usePersonalPaper=st.usePersonalPaper;
       saveSettings(next);
-      if(JSON.stringify(loadSettings().wardrobe)!==JSON.stringify(next.wardrobe))return showToast('主题保存失败，请检查本机空间');
+      if(JSON.stringify(loadSettings().wardrobe)!==JSON.stringify(next.wardrobe)||JSON.stringify(loadSettings().inkPairs)!==JSON.stringify(next.inkPairs))return showToast('主题保存失败，请检查本机空间');
       this.openApp('home');
     },
     resetSkin(){
@@ -3957,7 +4080,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
     skySet(key,value){
       if(!['skyUI','skyLock','skyPet','skyTint','skySize'].includes(key))return;
       const st=loadSettings();st[key]=value;
-      saveSettings(st);if(currentView==="settings"){const dev=HOST_DOC.getElementById("kp-device-root");if(dev)skyStyle(dev,st,false)}else renderPhoneView();
+      saveSettings(st);if(currentView==="settings"){const dev=HOST_DOC.getElementById("kp-device-root");if(dev)skyStyle(dev,st,false);const el=HOST_DOC.querySelector?.('#kp-device-root .v17-ink');if(el)el.outerHTML=tonePicker17(st)}else renderPhoneView();
     },
     skyClear(){
       try{localStorage.removeItem('idol_dev_sky_wall');skyPaper='';renderPhoneView();showToast('已恢复日夜壁纸')}catch{showToast('本机存储不可用')}
@@ -4496,7 +4619,27 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
     // =========================================================================
     // FORUM DETAIL, WORK, INS, BUBBLE, MELON, FAVORITES & SETTINGS METHODS
     // =========================================================================
+    filter17(button,all=false) {
+      const area=HOST_DOC.getElementById('kp-body-container');
+      const search=area.querySelector('#kp-search');
+      const q=search?.value.trim().toLowerCase()||'';
+      if(button){
+        const alt=!all&&button.getAttribute('aria-pressed')!=='true';
+        area.querySelectorAll('.v17-nav>button').forEach((el,i)=>el.setAttribute('aria-pressed',String(i===(alt?1:0))));
+      }
+      const mode=area.querySelector('.v17-nav>button:nth-child(2)[aria-pressed="true"]');
+      const list=loadDB().forums[currentView];
+      let shown=0;
+      area.querySelectorAll('[data-post]').forEach(el=>{
+        const p=list?.[Number(el.dataset.post)];
+        el.hidden=!!(mode&&el.dataset.alt!=='1')||!p||![p.author,p.title,p.body,...(p.replies||[]),...(p.danmaku||[]).map(d=>d.text)].join(' ').toLowerCase().includes(q);
+        if(!el.hidden)shown++;
+      });
+      const none=area.querySelector('.v17-none');if(none)none.hidden=!!shown;
+    },
     openPostDetail(idx) {
+      const area=HOST_DOC.getElementById('kp-body-container');
+      return17={mine:!!area.querySelector('.v17-me[open] .ip-self[open]'),y:area.scrollTop,q:area.querySelector('#kp-search')?.value||'',alt:!!area.querySelector('.v17-nav>button:nth-child(2)[aria-pressed="true"]')};
       openedPostIndex = idx;
       renderPhoneView();
       const bodyEl = HOST_DOC.getElementById('kp-body-container');
@@ -4505,6 +4648,19 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
     closePostDetail() {
       openedPostIndex = null;
       renderPhoneView();
+      const area=HOST_DOC.getElementById('kp-body-container');
+      const input=area.querySelector('#kp-search');
+      if(input&&return17){
+        input.value=return17.q;
+        if(return17.mine)area.querySelectorAll('.v17-me,.v17-me .ip-self').forEach(el=>el.open=true);
+        this.filter17(return17.alt?area.querySelector('.v17-nav>button:nth-child(2)'):null);
+      }
+      area.scrollTop=return17?.y||0;return17=null;
+    },
+    workTab17(btn,idx){
+      const area=HOST_DOC.getElementById('kp-body-container');
+      area.querySelectorAll('.v17-work').forEach((el,i)=>el.hidden=i!==idx);
+      btn.parentNode.querySelectorAll('button').forEach(el=>el.setAttribute('aria-pressed',String(el===btn)));
     },
     handleWorkOffer(idx, accept) {
       const db = loadDB();
@@ -4569,7 +4725,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
       db.forums.ins.unshift({
         ownerKey:isPriv?'privateIns':'ins',id: 'p_myins_' + Date.now(), hot: true, badge: isPriv ? '🔒裏垢小号' : tag,
         title: `[我发布的Ins] ${tag}`, views: '刚刚发布', comments_count: '等待评论...',
-        body: content, replies: ['（已加入待注入队列，推进剧情或点上方【⚡ 调API刷】即可看到粉丝与男爱豆评论）']
+        body: content, replies: ['（已加入待注入队列，推进剧情或点右上角【•••】即可看到粉丝与男爱豆评论）']
       });
       saveDB(db);
       queueUserAction('ins_post', `在【${accLabel}】发布了 [${tag}] 动态：“${content}”（请在正文与末尾 <kpop_ui> 的 [APP: ins] 及论坛中生成圈内艺人好友、绯闻对象及网友对该动态的反应与评论！）`);
@@ -4645,7 +4801,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
         db.favorites.unshift({
           app: appId.toUpperCase(),
           title: p.title,
-          content: (p.body ? p.body + '<hr style="margin:6px 0;opacity:0.2;">' : '') + (p.replies || []).slice(0, 6).join('<br>'),
+          content: (p.danmaku?.map(d=>'弹幕 · '+d.text+'<br>').join('')||'')+(p.body ? p.body + '<hr style="margin:6px 0;opacity:0.2;">' : '') + (p.replies || []).slice(0, 6).join('<br>'),
           time: db.statsSummary.time
         });
       }

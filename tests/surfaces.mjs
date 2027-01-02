@@ -1,0 +1,65 @@
+
+import assert from 'node:assert/strict';
+const nodes=new Map(),handlers={},prompts={},store=new Map();
+const emit=(key,...args)=>handlers[key]?.forEach(f=>f(...args));
+const eventTypes=Object.fromEntries(['GENERATION_AFTER_COMMANDS','GENERATION_ENDED','GENERATION_STOPPED','MESSAGE_RECEIVED','CHAT_CHANGED','MESSAGE_DELETED'].map(k=>[k,k]));
+const ctx={chatId:'scope1',chat:[],eventTypes,eventSource:{on:(k,f)=>(handlers[k]??=[]).push(f)},setExtensionPrompt:(k,v)=>prompts[k]=v};
+const state=(date,event='')=>({mes:'<kpop_state>\nTIME: '+date+' 12:33\n'+(event?'CYCLE: '+event:'')+'\n</kpop_state>'});
+const node=()=>({style:{setProperty(){}},classList:{add(){},remove(){},toggle(){},contains(){return false}},appendChild(el){nodes.set(el.id,el)},addEventListener(){},getAttribute(){},setAttribute(){},querySelector(){},value:''});
+for(const id of ['kp-body-container','kp-queue-container','kp-device-root','kp-inmodal-mask','kp-inmodal-box','send_textarea'])nodes.set(id,node());
+globalThis.document={createElement:node,documentElement:node(),head:node(),getElementById:id=>nodes.get(id)};
+globalThis.window={document,SillyTavern:{getContext:()=>ctx},addEventListener(){}};
+globalThis.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};
+await import('../index.js');
+const api=window.KPOP_PHONE_OS;
+ctx.chat=[state('2023年12月30日')];api.configurePhone(true,false);api.openPhone('home');
+const scan=()=>api.scanAndSyncAll(true),view=id=>{api.openApp(id);return nodes.get('kp-body-container').innerHTML};
+const pane=nodes.get('kp-body-container'),root=nodes.get('kp-device-root');
+root.style.setProperty=function(k,v){this[k]=v};
+const st=()=>JSON.parse(store.get('idol_phone_settings_06')||'{}');
+const html=()=>pane.innerHTML;
+view('wardrobe');api.trySkin('ink');api.setInk17('day','#334499');api.setInk17('night','#f5fbff');
+assert.equal(st().inkPairs,undefined);api.applySkin();
+assert.deepEqual(st().inkPairs.ink,{day:'#334499',night:'#f5fbff'});
+assert.equal(root.style['--v17-ink'],'#334499');
+assert.match(view('sky_social'),/#fee500/);assert.match(html(),/小红书/);
+assert.match(view('sky_media'),/#fb7299/);
+assert.match(view('home'),/#07bf62/);
+api.cycleThemePreset();assert.equal(root.style['--v17-ink'],'#f5fbff');
+api.setInk17('night','#010101');assert.match(view('settings'),/对比偏低/);
+api.setInk17('night','red;url(1)');assert.equal(st().inkPairs.ink.night,'#010101');
+api.setInk17('night',null);assert.equal(st().inkPairs.ink.day,'#334499');assert.equal(st().inkPairs.ink.night,undefined);
+view('wardrobe');api.trySkin('sky');api.setInk17('day','#111111');api.applySkin();
+assert.equal(st().inkPairs.sky.day,'#111111');assert.equal(st().inkPairs.ink.day,'#334499');
+api.trySkin('ink');api.setInk17('day','#bbbbbb');view('home');assert.equal(st().inkPairs.ink.day,'#334499');
+ctx.chat.push({mes:'<kpop_ui>\n[APP: bilibili]\nPOST: NEW | 测试舞台 | 200 | 1\nBODY: [视频画面：灯光]\nDANMAKU: 和声真美\nREPLY: 灯塔 | 今天好棒\n</kpop_ui>'});
+const db=scan();assert.equal(db.forums.bilibili[0].danmaku.length,1);assert.equal(db.forums.bilibili[0].replies.length,1);
+assert.match(view('bilibili'),/v17-dan/);api.openPostDetail(0);assert.match(html(),/查看全部弹幕/);api.closePostDetail();
+const ids='bubble melon ins youtube weibo xhs twitter theqoo pann instiz kforum japan douban reddit naver dispatch charts weverse welive douyin tiktok market fansite fansign'.split(' ');
+for(const [date,apps] of [['2024年2月',ids],['2013年2月',['cyworld','me2day','ufo']],['2022年11月',['universe','vlive','kwangya']]]){
+ db.statsSummary.time=date;
+ for(const id of apps){
+   db.forums[id]=[{title:'舞台标题',body:'[配图: 海边]',author:'小黎',views:'122',replies:['灯塔：留言']}];
+   const content=view(id);assert.match(content,/v17-more/,id);assert.match(content,/data-post="0"/,id);
+   if(id==='bubble')assert.match(content,/灯塔：留言/);
+   if(id==='melon')assert.match(content,/ip-feed songs/);
+   if(id==='douyin')assert.match(content,/ip-feed reels/);
+   if(id==='reddit')assert.doesNotMatch(content,/▲<br>122/);
+   api.openPostDetail(0);assert.match(html(),/ip-detail/,id);api.closePostDetail();
+   for(const [,fn] of html().matchAll(/(?:onclick|onchange|onkeydown)="([^"]*)"/g))new Function('event',fn);
+ }
+}
+assert.equal(view('work').match(/class="v17-work"/g).length,3);
+console.log('PASS 30 feeds + Bilibili, local day/night per skin, invalid color, cancel, icons and work tabs');
+db.statsSummary.time='2024年2月';
+db.forums.melon[0].body='排名：17  上升5';
+assert.match(view('melon'),/#17<small>上升5/);
+const alt={getAttribute:()=>null,setAttribute(k,v){this[k]=v}};
+const first={setAttribute(){}},query={value:'小黎'},els=[{dataset:{post:'0',alt:'1'}}];
+const oldOne=pane.querySelector,oldMany=pane.querySelectorAll;
+pane.querySelector=k=>k==='#kp-search'?query:k.includes('nth-child')&&alt['aria-pressed']==='true'?alt:null;
+pane.querySelectorAll=k=>k==='[data-post]'?els:[first,alt];
+api.filter17(alt);assert.equal(els[0].hidden,false);query.value='no result';api.filter17(null);assert.equal(els[0].hidden,true);
+query.value='';els[0].dataset.alt='0';api.filter17(null);assert.equal(els[0].hidden,true);api.filter17(first,true);assert.equal(els[0].hidden,false);
+pane.querySelector=oldOne;pane.querySelectorAll=oldMany;
+console.log('PASS explicit chart ranks, search and filter combination');
