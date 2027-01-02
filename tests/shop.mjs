@@ -20,12 +20,16 @@ assert.match(view('settings'),/主题商店/);
 assert.match(view('home'),/主题商店/);
 const initial=store.get('idol_phone_settings_06');
 assert.equal((view('wardrobe').match(/class="ts-tile"/g)||[]).length,6);
+const shopMarkup=html();
+assert.equal((shopMarkup.match(/--ts-round:(40|42|50)%/g)||[]).length,6);
+assert.equal((shopMarkup.match(/--ts-(?:tint|icon|text):#[0-9a-f]{6}/gi)||[]).length,18);
 for(const id of ['sky','berry','lilac','cream','tide','ink']){
  api.trySkin(id);assert.match(html(),/ts-preview/);
  api.tuneSkin('lock');assert.match(html(),/sg-lock/);
  api.cycleThemePreset();view('wardrobe');assert.equal(store.get('idol_phone_settings_06'),initial);
 }
 api.trySkin('tide');api.tuneSkin('icons','ink');api.applySkin();
+assert.equal(prefs().themePreset,'skyblue');
 assert.equal(prefs().wardrobe.icons,'ink');assert.equal(prefs().wardrobe.id,'tide');
 api.cycleThemePreset();assert.equal(prefs().themePreset,'dark');
 const code=view('wardrobe').match(/<textarea[^>]+>(.*?)<\/textarea>/)[1];

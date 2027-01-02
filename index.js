@@ -3074,7 +3074,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
   }
   function artVars(p,night){
     const c=collections[p.id],i=collections[p.icons];
-    const a=night?c[7]:c[5],b=night?c[8]:c[6];
+    const a=night?c[8]:c[6],b=night?c[9]:c[7];
     const motif={
       sky:'var(--sg-scene)',
       berry:'radial-gradient(circle at 23% 32%,#fff8 0 2%,transparent 2.4%),radial-gradient(circle at 78% 24%,#fff6 0 13%,transparent 13.3%)',
@@ -3085,9 +3085,9 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
     }[p.id];
     const stars=p.id==='ink'?'':'radial-gradient(circle,#fff9 1px,transparent 1.6px) 0 0/33px 41px,';
     const paper=stars+motif+(p.id==='sky'?' center/cover':'')+',linear-gradient(155deg,'+a+','+b+')';
-    return {'--ts-paper':paper,'--ts-font':faces[p.font],'--ts-round':i[9],'--ts-icon':i[4],'--ts-light':i[5],
-      '--ts-card':night?c[7]+'ef':'#ffffffed','--ts-text':night?'#ffffff':c[4],'--ts-tint':c[4],
-      '--ts-edge':night?c[8]+'ed':c[6]+'ed','--ts-muted':night?c[8]:c[5]};
+    return {'--ts-paper':paper,'--ts-font':faces[p.font],'--ts-round':i[10],'--ts-icon':i[5],'--ts-light':i[6],
+      '--ts-card':night?c[8]+'ef':'#ffffffed','--ts-text':night?'#ffffff':c[5],'--ts-tint':c[5],
+      '--ts-edge':night?c[9]+'ed':c[7]+'ed','--ts-muted':night?c[9]:c[6]};
   }
   function renderShop(st){
     const btn=(title,code)=>'<button type="button" onclick="window.KPOP_PHONE_OS.'+code+'">'+title+'</button>';
@@ -3112,7 +3112,7 @@ MSG: 姓名 | 정말?【中译】真的吗？ | 17:30
   }
   function dressed(st,p,night){
     const inkPairs=p.colors?{...st.inkPairs,[p.id]:p.colors}:st.inkPairs;
-    return {...st,inkPairs,skyUI:'on',skyPet:p.pet,wardrobe:{...pack(p.id),pet:p.pet,font:p.font,icons:p.icons},skyDay:collections[p.id][3],themePreset:night?'dark':collections[p.id][3],usePersonalPaper:false};
+    return {...st,inkPairs,skyUI:'on',skyPet:p.pet,wardrobe:{...pack(p.id),pet:p.pet,font:p.font,icons:p.icons},skyDay:collections[p.id][4],themePreset:night?'dark':collections[p.id][4],usePersonalPaper:false};
   }
   function skySettings(st){
     const select=(key,label,values)=>'<label class="sg-line">'+label+'<select class="kp-input" onchange="window.KPOP_PHONE_OS.skySet(\''+key+'\',this.value)">'+Object.entries(values).map(([id,name])=>'<option value="'+id+'" '+(String(st[key])===id?'selected':'')+'>'+name+'</option>').join('')+'</select></label>';
